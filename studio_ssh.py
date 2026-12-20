@@ -211,6 +211,11 @@ def payload(task):
     typ=task['kind']
     p=task['params'].copy()
     files={'worker.py':HELPERS/'worker.py'}
+    if typ=='design_relax':
+        files.update({'studio_designer.py':ROOT/'studio_designer.py','studio_relax.py':ROOT/'studio_relax.py',
+                      'input.pdb':Path(p['peptide'])})
+        p['peptide']='input.pdb'
+        return dict(kind=typ,params=p,prepare=False),files
     if typ not in ('inspect',md.MD,md.PREP,md.BENCH):
         raise ValueError('Unsupported SSH task type.')
     if typ!='inspect':
@@ -228,7 +233,7 @@ def payload(task):
         files['input.pdb']=src
         p['peptide']='input.pdb'
     if typ!='inspect':
-        for name in ('gpu.py','studio_dynamics.py'):
+        for name in ('gpu.py','studio_dynamics.py','studio_topology.py'):
             files[name]=ROOT/name
         if not prepare:
             previous=source in (md.SETUP,md.EXTEND)
@@ -251,8 +256,28 @@ def payload(task):
     return dict(kind=typ,params=p,prepare=prepare),files
 
 
-def stage(pc,folder,task):
+def stage(pc,folder,task,out=None):
     request,files=payload(task)
+    if out and task['kind']=='md_dynamics' and (out/'transfers').is_dir():
+        # A T4 prefix may have many archived backup pairs. Only stage the latest pair per replica.
+        latest=max((out/'transfers').glob('*/handoff.json'))
+        receipt=json.loads(latest.with_name('transfer-ready.json').read_bytes())
+        change=json.loads(latest.read_bytes())
+        if change['destination']!=task['target'] or set(receipt['runs'])!=set(change['runs']):
+            raise ValueError('Unexpected handoff destination or replica list.')
+        for rel,digest in receipt['files'].items():
+            if not rel.startswith(('models/','runs/')):
+                continue
+            path=artifact(out,rel)
+            if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:
+                raise ValueError('Changed SSH transfer file '+rel)
+            files['out/'+rel]=path
+        for key,info in change['runs'].items():
+            rel='runs/'+key+'/arrival.json'
+            path=artifact(out,rel)
+            if json.loads(path.read_bytes())!=info:
+                raise ValueError('Changed SSH transfer marker.')
+            files['out/'+rel]=path
     pc.mkdir(folder+'/out')
     directories=set()
     for name,path in files.items():
@@ -261,14 +286,22 @@ def stage(pc,folder,task):
         if d!=folder and d not in directories:
             pc.mkdir(d)
             directories.add(d)
-        pc.put(path,dest)
+        if name=='previous/protocol.json':
+            meta=json.loads(path.read_bytes())
+            params=meta['parameters']
+            if 'input.pdb' in files:
+                params['peptide']='input.pdb'
+            params['previous']=''
+            upload(pc,dest,json.dumps(meta).encode())
+        else:
+            pc.put(path,dest)
     upload(pc,folder+'/request.json',json.dumps(request).encode())
 
 
 def artifact(out,name):
-    if not re.fullmatch(r'protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
+    if not re.fullmatch(r'design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
          r'models/(?:(?:PDB)/)?[A-Za-z0-9_-]+\.(?:xml|pdb|json|npy)|'
-         r'runs/(?:PDB)_\d+/(?:part_\d+\.npz|state_\d+\.(?:xml\.gz|chk)|imported\.json)',name):
+         r'runs/(?:PDB)_\d+/(?:part_\d+\.npz|state_\d+\.(?:xml\.gz|chk)|imported\.json|arrival\.json)',name):
         raise ValueError('Unexpected worker output '+name)
     path=out/name
     if not path.resolve().is_relative_to(out.resolve()):
@@ -331,7 +364,7 @@ def remote(device,task,out):
             if not record:
                 if task['kind']!='vina':
                     print('PROGRESS 0 Staging files on '+d['host'],flush=True)
-                stage(pc,folder,task)
+                stage(pc,folder,task,out)
             else:
                 for item in ('paused','pause.request'):
                     try:
@@ -400,7 +433,7 @@ def run(out,action):
     task=json.loads((out/'task.json').read_bytes())
     if task.get('target',device['id'])!=device['id']:
         raise ValueError('The saved job targets a different SSH node.')
-    if task['kind'] not in ('inspect','md_dynamics','md_prepare','md_benchmark'):
+    if task['kind'] not in ('inspect','design_relax','md_dynamics','md_prepare','md_benchmark'):
         raise ValueError('Unsupported remote job.')
     if task['kind'].startswith('md_') and 'device' in task:
         lane='gpu' if task['params'].get('platform','CUDA')=='CUDA' else 'cpu'

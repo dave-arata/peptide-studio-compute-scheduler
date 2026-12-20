@@ -126,6 +126,8 @@ def db(write=False):
             id TEXT PRIMARY KEY, target TEXT NOT NULL, assigned TEXT NOT NULL DEFAULT '', idle INTEGER NOT NULL DEFAULT 0)""")
         import studio_link
         studio_link.install(con)
+        import studio_fleet
+        studio_fleet.install(con)
         con.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
         yield con
         con.commit()
@@ -221,8 +223,8 @@ def submit(req, *, designer=None):
     with db(True) as c:
         devices.check_target(target,spec['id'],p,c)
         if designer is not None:
-            if target!='local' or state!='Held' or req.get('edit'):
-                raise ValueError('Designer jobs require a held local submission.')
+            if state!='Held' or req.get('edit'):
+                raise ValueError('Designer jobs require a held submission.')
             existing=studio_link.find(c,designer['key'])
             if existing and existing['state'] not in studio_link.RETRY:
                 return {'id':existing['id']}
@@ -238,6 +240,8 @@ def submit(req, *, designer=None):
             (key,seq,spec['id'],task['title'],name,json.dumps(p),device,int(spec.get('pausable',False)),
              state,'Release to queue this task.' if state=='Held' else '',0,now,now))
         c.execute('INSERT OR REPLACE INTO routes(id,target) VALUES(?,?)',(key,target))
+        import studio_fleet
+        studio_fleet.set_policy(c,key,spec['id'],p,target,req.get('fastest',False))
         if designer is not None:
             studio_link.link(c,key,designer,p)
         if p.get('peptide') and p.get('peptide') not in ('Prepared receptor file','Receptor folder'):

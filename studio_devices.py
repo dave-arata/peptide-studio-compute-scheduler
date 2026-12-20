@@ -14,7 +14,7 @@ import studio_queue as q
 
 SSH_PY=q.PY['main']
 MD=('md_dynamics','md_prepare','md_benchmark')
-REMOTE=(*MD,'inspect')
+REMOTE=(*MD,'inspect','design_relax')
 REGISTRY='devices-v1'
 POOL=ThreadPoolExecutor(max_workers=5,thread_name_prefix='device')
 calls={}
@@ -248,7 +248,8 @@ def route(c,r,busy):
         requested=forced
     reasons=[]
     order=['local']
-    for key in dict.fromkeys(order+list(config)):
+    import studio_fleet
+    for key in studio_fleet.rank(c,r,list(dict.fromkeys(order+list(config)))):
         d=config.get(key)
         if not d or requested not in ('auto',key) or (requested=='auto' and not d['auto']):
             continue

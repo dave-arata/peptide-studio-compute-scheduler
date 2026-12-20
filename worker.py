@@ -103,6 +103,8 @@ def run():
         builtins.print=progress
         if kind=='inspect':
             import studio_structure as engine
+        elif kind=='design_relax':
+            import studio_designer as engine
         else:
             if task['prepare']:
                 deps=STUDIO/'prep'

@@ -46,6 +46,9 @@ def new_job(name):
     return handle
 
 
+import studio_fleet as fleet
+
+
 def worker(key,name):
     handle=open_job(1,False,name)
     if not handle or not join(handle,wt.HANDLE(-1)):
@@ -57,12 +60,15 @@ def worker(key,name):
     if not Path(sys.executable).samefile(q.PY[spec['env']]):
         raise RuntimeError('Task environment mismatch.')
     p=q.validate(spec,ticket['params'])
+    import studio_transfer
+    studio_transfer.arrive(out,ticket)
     print(time.strftime('%Y-%m-%d %H:%M:%S'),spec['title'],flush=True)
     module=q.importlib.import_module(spec['module'])
     import studio_link
     frozen=studio_link.before(q,key,p)
     module.run(ticket['kind'],p,out)
     studio_link.after(q,frozen,p,out)
+    studio_transfer.finish(out,ticket)
     print('Saved in',out,flush=True)
 
 
@@ -77,8 +83,13 @@ def start(r,d):
     if ticket.exists():
         prior=json.loads(ticket.read_bytes())
         restartable=r['pausable'] or (target!='local' and (out/'paused').is_file())
-        if not restartable or prior['params']!=p or prior.get('target','local')!=target:
+        if not restartable or prior['params']!=p or prior['id']!=r['id'] or prior['kind']!=r['kind']:
             raise RuntimeError('Task parameters changed. Duplicate the job to get a new folder.')
+        if prior.get('target','local')!=target:
+            if not fleet.movable(r['kind'],p) or not (out/'transfer-ready.json').exists():
+                raise RuntimeError('No verified portable handoff. Resume on the original device.')
+            import studio_dynamics
+            studio_dynamics._write(ticket,dict(prior,target=target))
     else:
         ticket.write_text(json.dumps(dict(id=r['id'],name=r['name'],kind=r['kind'],device=r['device'],
                                           taskType=q.protocols.family(r['kind']),
@@ -89,10 +100,15 @@ def start(r,d):
              NUMEXPR_NUM_THREADS='1',OPENMM_CPU_THREADS=str(p.get('threads',1)),PYTHONIOENCODING='utf-8')
     if r['device']=='cpu':
         env['CUDA_VISIBLE_DEVICES']='-1'
+    with (out/'task.log').open('ab') as log:
+        # A previous owner's last reported rate must not be counted for the new device.
+        log.write(('\nPROGRESS '+str(r['pct'])+' Starting worker\n').encode())
     if target!='local':
         python,script=devices.SSH_PY,'studio_ssh.py'
         (out/'target.json').write_text(json.dumps(devices.safe_fields(d)),encoding='utf-8')
         with (out/'task.log').open('ab') as log:
+            if r['kind'] in ('inspect','design_relax','md_prepare','md_dynamics'):
+                python,script=q.PY['main'],'studio_transfer.py'
             proc=sp.Popen([str(python),'-X','utf8','-B','-u',str(q.ROOT/script),'run',str(out.resolve())],
                           cwd=q.ROOT,env=env,stdout=log,stderr=log,stdin=sp.DEVNULL,
                           creationflags=sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS)
@@ -187,6 +203,8 @@ def progress(c,r,proc,handle,config):
     if code is not None:
         if not (r['idle'] and state=='Pausing' and not code and (out/'paused').exists()):
             c.execute('UPDATE routes SET idle=0 WHERE id=?',(key,))
+        if fleet.stopped(q,c,r,code,host,out):
+            return True
         if state=='Cancelling':
             q.setstate(c,key,'Cancelled','Stopped by user. Partial files retained.')
         elif code:
@@ -207,6 +225,7 @@ def progress(c,r,proc,handle,config):
         except ValueError:
             return False
         if detail!=r['message'] or pct!=r['pct']:
+            fleet.record(c,r,detail)
             c.execute('UPDATE jobs SET pct=?,message=?,updated=? WHERE id=?',(pct,detail[:300],time.time(),key))
     return False
 
@@ -217,11 +236,14 @@ def tick(active):
         config=devices.registry(c)
         watching=False
         rows=c.execute(q.ROWS+"WHERE j.state IN ('Running','Pausing','Cancelling','Queued') ORDER BY j.seq").fetchall()
+        busy={(r['assigned'] or 'local',r['device']) for r in rows if r['id'] in active}
         for r in rows:
             key=r['id']
             if r['state'] in q.ACTIVE:
                 if key not in active:
                     q.setstate(c,key,'Interrupted','Monitor stopped. Check the original device and files before restarting.')
+                elif q.setting(c,'pause')!='1' and active[key][0].poll() is None and fleet.consider(c,r,busy,config):
+                    continue
                 elif progress(c,r,*active[key],config):
                     handle=active.pop(key)[1]
                     if handle:
@@ -243,6 +265,7 @@ def tick(active):
                         q.setstate(c,r['id'],'Queued',reason)
                     continue
                 active[r['id']]=start(r,d)
+                c.execute("UPDATE placement SET since=?,observed=0 WHERE id=?",(time.time(),r['id']))
                 c.execute('UPDATE routes SET assigned=?,idle=0 WHERE id=?',(d['id'],r['id']))
                 q.setstate(c,r['id'],'Running','Starting on '+d['name']+'…')
                 busy.add((d['id'],device))

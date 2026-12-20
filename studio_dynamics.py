@@ -41,8 +41,8 @@ def preset(name,**values):
 
 
 def specs():
-    peptide=field('peptide','Peptide','peptide','','One protein chain only. Other chains, ligands and solvent are removed. Nonstandard residues may be replaced.',options=[],allowPdb=True)
-    chain=field('chain','PDB chain','text','','Blank selects the first protein chain.',optional=True,when={'peptide':'__pdb__'})
+    peptide=field('peptide','Peptide','peptide','','Choose one protein chain or * for all standard protein chains. All-chain mode blocks ligands and modifications.',options=[],allowPdb=True)
+    chain=field('chain','PDB chain','text','','Enter * for all supported protein chains or leave blank for the first chain.',optional=True,when={'peptide':'__pdb__'})
     platform=[choice('platform','OpenMM platform',['CPU','CUDA'],'CUDA uses the selected GPU. Native restarts require the original device and OpenMM version.'),
               number('threads','CPU threads',1,1,max(1,os.cpu_count() or 1),when={'platform':'CPU'})]
     setup=[
@@ -78,7 +78,7 @@ def specs():
               number('strong','First restraint (kJ/mol/nm²)',500.0,0,5000),
               number('weak','Second restraint (kJ/mol/nm²)',100.0,0,5000),
               choice('mode','CUDA synchronization',list(MODES),when={'platform':'CUDA'}),
-              field('portable','Save portable state too','bool',False,'Also save a compressed OpenMM XML state for the last two blocks. Native checkpoints are used for resumes.')]
+              field('portable','Save portable state too','bool',True,'Also save a compressed OpenMM XML state for the last two blocks. Native checkpoints are used for resumes.')]
     presets=[]
     bench=[choice('trial','Timing protocol',TRIALS),
            number('seed','Timing seed',6050123,1,2147483600),
@@ -128,7 +128,7 @@ def validate(task_id,params):
         if path.suffix.lower()!='.pdb' or not path.is_file():
             raise ValueError('Select a PDB file containing protein coordinates.')
         if len(p.get('chain','').strip())>1:
-            raise ValueError('Choose one PDB chain letter or leave it blank.')
+            raise ValueError('Choose one PDB chain, * for an intact protein complex, or leave blank for the first chain.')
     if task_id==PREP or p.get('source')==BUILD:
         if p['padding']<p['cutoff']:
             raise ValueError('Water padding must reach at least the PME cutoff.')
@@ -152,6 +152,9 @@ def validate(task_id,params):
         if not (path/'protocol.json').is_file():
             raise ValueError('Select a previous job output containing protocol.json.')
         prev=_json(path/'protocol.json')
+        was_complex=prev.get('parameters',{}).get('chain','').strip()=='*'
+        if 'PDB' in vs and was_complex!=(p['chain'].strip()=='*'):
+            raise ValueError('Keep the original chain scope. Use * for an intact protein complex.')
         if any(v not in prev['variants'] for v in vs) or ('PDB' in vs and prev.get('pdb_sha256')!=_sha(Path(p['peptide']))):
             raise ValueError('The selected peptide does not match the earlier system.')
         for v in vs:
@@ -200,25 +203,29 @@ def _prepare(p,out,v,engine):
         _write(folder/'input.pdb',source.read_bytes())
         fix=PDBFixer(filename=str(folder/'input.pdb'),platform=platform)
         chain=p['chain'].strip()
-        chains=list(fix.topology.chains())
-        chosen=next((c for c in chains if (not chain or c.id==chain) and
-                     any(a.name=='CA' and a.element.symbol=='C' for a in c.atoms())),None)
-        if chosen is None:
-            raise ValueError('No matching protein chain with C-alpha atoms.')
-        print('Selecting PDB chain',chosen.id,flush=True)
-        fix.removeChains([i for i,c in enumerate(chains) if c!=chosen])
-        fix.findNonstandardResidues()
-        if fix.nonstandardResidues:
-            print('Canonical replacements',[(r.name,r.id,x) for r,x in fix.nonstandardResidues],flush=True)
-            fix.replaceNonstandardResidues()
-        fix.removeHeterogens(False)
-        fix.findMissingResidues()
-        count=fix.topology.getNumResidues()
-        fix.missingResidues={i:rs for i,rs in fix.missingResidues.items() if 0<i[1]<count}
-        if not count or sum(map(len,fix.missingResidues.values()))>12:
-            raise ValueError('Choose a resolved protein chain. At most 12 internal residues can be rebuilt.')
-        print('Rebuilding missing internal residues',fix.missingResidues,flush=True)
-        fix.findMissingAtoms()
+        if chain=='*':
+            import studio_topology
+            studio_topology.prepare_complex((folder/'input.pdb').read_text(encoding='utf8'),fix)
+        else:
+            chains=list(fix.topology.chains())
+            chosen=next((c for c in chains if (not chain or c.id==chain) and
+                         any(a.name=='CA' and a.element.symbol=='C' for a in c.atoms())),None)
+            if chosen is None:
+                raise ValueError('No matching protein chain with C-alpha atoms.')
+            print('Selecting PDB chain',chosen.id,flush=True)
+            fix.removeChains([i for i,c in enumerate(chains) if c!=chosen])
+            fix.findNonstandardResidues()
+            if fix.nonstandardResidues:
+                print('Canonical replacements',[(r.name,r.id,x) for r,x in fix.nonstandardResidues],flush=True)
+                fix.replaceNonstandardResidues()
+            fix.removeHeterogens(False)
+            fix.findMissingResidues()
+            count=fix.topology.getNumResidues()
+            fix.missingResidues={i:rs for i,rs in fix.missingResidues.items() if 0<i[1]<count}
+            if not count or sum(map(len,fix.missingResidues.values()))>12:
+                raise ValueError('Choose a resolved protein chain. At most 12 internal residues can be rebuilt.')
+            print('Rebuilding missing internal residues',fix.missingResidues,flush=True)
+            fix.findMissingAtoms()
         fix.addMissingAtoms(seed=p['setup_seed'])
         model=app.Modeller(fix.topology,fix.positions)
         model.delete([a for a in model.topology.atoms() if a.element==app.element.hydrogen])
@@ -262,13 +269,18 @@ def _prepare(p,out,v,engine):
     energy=state.getPotentialEnergy().value_in_unit(u.kilojoule_per_mole)
     if not np.isfinite(xyz).all() or not math.isfinite(energy):
         raise ValueError('Nonfinite minimization result.')
+    audit={}
+    if v=='PDB' and p['chain'].strip()=='*':
+        audit['complex']=studio_topology.complex_audit((folder/'input.pdb').read_text(encoding='utf8'),
+                                                      (folder/'protein.pdb').read_text(),xyz[:protein])
     np.save(folder/'start_nm.npy',xyz)
     with (folder/'minimized.pdb').open('w') as f:
         app.PDBFile.writeFile(model.topology,xyz*u.nanometer,f,keepIds=True)
     _write(folder/'system.xml',mm.XmlSerializer.serialize(system).encode())
     _write(folder/'model.json',dict(variant=v,atoms=system.getNumParticles(),nprotein=protein,
            potential_kjmol=energy,padding_nm=padding,reference_sha256=_sha(source),system_sha256=_sha(folder/'system.xml'),
-           histidines={r.id:chosen[r.index] for r in residues if r.name=='HIS'},
+           histidines={(r.chain.id+':'+r.id+r.insertionCode.strip() if audit else r.id):chosen[r.index]
+                       for r in residues if r.name=='HIS'},**audit,
            openmm=mm.__version__,platform=p['platform']))
 
 
@@ -385,11 +397,63 @@ def _start(out,v,r,p):
     return done,initial
 
 
+def _portable_start(folder, done):
+    path=folder/'arrival.json'
+    if not done or not path.exists():
+        return None
+    arrival=_json(path)
+    if arrival['end']>done:
+        raise ValueError('Missing part of the transferred trajectory.')
+    if arrival['end']!=done:
+        return None
+    if (arrival['xml']!=_sha(folder/f'state_{done:07d}.xml.gz') or
+            arrival['part']!=_sha(folder/f'part_{done:07d}.npz') or
+            not 1<=arrival['seed']<=2147483644):
+        raise ValueError('Transfer checkpoint integrity check failed.')
+    return arrival
+
+
+def _load_portable(ctx,info,folder,done,steps):
+    """Portable continuation changes stochastic streams. Never load a foreign native checkpoint."""
+    import numpy as np
+    import gzip
+    import openmm as mm
+    from openmm import unit as u
+    with gzip.open(folder/f'state_{done:07d}.xml.gz','rb') as f:
+        raw=f.read(128*1024**2+1)
+    if len(raw)>128*1024**2 or b'<!' in raw or b'<State ' not in raw[:512]:
+        raise ValueError('Invalid portable OpenMM State.')
+    state=mm.XmlSerializer.deserialize(raw.decode('utf-8'))
+    if (state.getStepCount()!=done*steps or abs(state.getTime().value_in_unit(u.picosecond)-done)>1e-4 or
+            state.getPositions(asNumpy=True).shape!=(info['atoms'],3)):
+        raise ValueError('Different time, step or particle count in portable checkpoint.')
+    ctx.setState(state)
+    actual=ctx.getState(positions=True,velocities=True,parameters=True)
+    xyz=actual.getPositions(asNumpy=True).value_in_unit(u.nanometer)
+    if actual.getStepCount()!=done*steps or dict(actual.getParameters())!=dict(state.getParameters()):
+        raise ValueError('Restored integrator step or force parameters changed.')
+    for attr in ('getPositions','getVelocities','getPeriodicBoxVectors'):
+        a=getattr(state,attr)(asNumpy=True)._value
+        b=getattr(actual,attr)(asNumpy=True)._value
+        if not np.isfinite(a).all() or not np.allclose(a,b,atol=1.e-5,rtol=1.e-6):
+            raise ValueError('Portable checkpoint did not restore '+attr)
+    with np.load(folder/f'part_{done:07d}.npz',allow_pickle=False) as part:
+        if (str(part['system'])!=info['system_sha256'] or part['time_ps'][-1]!=done or
+                not np.allclose(xyz[:info['nprotein']],part['xyz_nm'][-1],rtol=1.e-6,atol=1.e-5) or
+                not np.allclose(actual.getPeriodicBoxVectors(asNumpy=True)._value,part['box_nm'][-1],atol=1.e-5)):
+            raise ValueError('Portable State does not match the last saved frame.')
+    print('Verified portable continuation at',done,'ps. Random streams restarted.',flush=True)
+
+
 def _advance(out,p,engine,v,r,done,limit,progress):
     folder=out/'runs'/f'{v}_{r}'
-    ctx,info=_context(out/'models'/v,_seed(v,r,p),p,engine)
+    arrival=_portable_start(folder,done)
+    seed=arrival['seed'] if arrival else _seed(v,r,p)
+    ctx,info=_context(out/'models'/v,seed,p,engine)
     per_ps=int(1000/float(p['dt']))
-    if done:
+    if arrival:
+        _load_portable(ctx,info,folder,done,per_ps)
+    elif done:
         _restore(ctx,info,folder,done,per_ps)
     while done<limit:
         if _paused(out):

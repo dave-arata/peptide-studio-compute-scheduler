@@ -35,20 +35,28 @@ Run setup again without `-Minimal` to add dependencies to the same environment. 
 
 For docking searches, obtain the Windows executable from [AutoDock Vina releases](https://github.com/ccsb-scripps/AutoDock-Vina/releases). Verify the download and place the executable at `.dockenv\Scripts\vina.exe`. It is distributed separately. GPU drivers are also separate. Benchmark your device with a short test before scheduling a large run.
 
-The 18 task types cover antibody numbering, side-chain minimization, structure inspection, system preparation, benchmarking, dynamics, receptor and ligand preparation, library generation, docking, contact and pocket analysis, torsions, frame extraction, assay comparison, structure comparison, viewing and movies. New OpenMM systems use a single protein chain with Amber14 and TIP3P water. Preparation removes other chains, ligands and heterogens, may replace nonstandard residues, and attempts to repair short internal gaps. Check the prepared structure before interpreting a run. Docking scores alone do not establish experimental binding affinity.
+The 18 task types cover antibody numbering, side-chain minimization, structure inspection, system preparation, benchmarking, dynamics, receptor and ligand preparation, library generation, docking, contact and pocket analysis, torsions, frame extraction, assay comparison, structure comparison, viewing and movies. OpenMM preparation uses Amber14 and TIP3P water. Single-chain mode removes other chains and heterogens and may repair short gaps. Select all protein chains with `*` for an intact standard protein assembly. This replaces water and rejects unsupported chemistry, ambiguous sites or missing internal residues. Check the prepared structure before interpreting a run. Docking scores alone do not establish experimental binding affinity.
 
 ## Designer integration
 
-In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.4 or later, choose **Tools → Compute Scheduler** and select this installation. Designer submits local **Held** tasks. Check the queue and select **Release** to start each task. Editing a frozen submission is disabled. To change parameters, submit a new task from Designer or duplicate as a separate calculation in Scheduler.
+In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or later, choose **Tools → Compute Scheduler** and select this installation. Designer submits **Held** tasks. Use the dockable Scheduler pane for queue controls and playback of completed Designer dynamics runs. Check the queue and select **Release** to start each task. Editing a frozen submission is disabled. To change parameters, submit a new task from Designer or duplicate as a separate calculation in Scheduler.
 
 - Structure inspection returns a digest-checked report. It works with the minimal installation.
 - Antibody numbering uses the optional CPU ANARCII environment. Use `.\setup-numbering.ps1` with the Windows Python 3.11 launcher. The same environment can be shared by both programs.
 - Side-chain minimization needs the full OpenMM installation and a complete standard chain without ligands or hydrogens. The task uses the author residue number and optional insertion code.
-- Protein preparation returns an atom map for review. Designer requires a matching reviewed system before it can submit Dynamics. The selected protein chain is simulated alone. The check covers identity and continuity and cannot establish chemical correctness.
+- Protein preparation returns an atom map for review. Designer requires a matching reviewed system before it can submit Dynamics. The reviewed chain scope must match the dynamics job. All-chain mode checks interchain contacts and disulfides. The check covers identity and continuity and cannot establish chemical correctness.
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
-Run `python -m unittest test_scheduler test_topology test_designer` from this folder with the Scheduler environment. Tests use temporary queues and synthetic inputs.
+### Moving a calculation
+
+In Designer, select a queued job and choose a compatible computer. **Automatic** uses enabled, available computers. Inspection, side-chain minimization, protein preparation and dynamics support SSH. ANARCII stays local. For a running or paused calculation, transfer requires a supported Dynamics source and portable checkpoints. Native-only extensions stay tied to the original device.
+
+A transfer pauses at a committed block and verifies local model files, frame times, trajectory and state. Only after the original worker stops can the destination continue. Transfer records and new seeds are saved under the job's `transfers` folder. The OpenMM State preserves positions, velocities, time, parameters and box. Random streams restart on a new device. Keep the same replica identity when analyzing a split trajectory.
+
+**Fastest** uses measured throughput on comparable CUDA jobs. It requires two observations, discounts old samples, waits two minutes before moving and looks for a 20% gain. It avoids transfers during the final 5% of a run. Without measurements, the first available compatible device can start work. The scheduler continues to check availability in the background.
+
+Run `python -m unittest discover` from this folder with the Scheduler environment. Tests use temporary queues and synthetic inputs. Run `python test_complex.py --openmm` and `python test_transfer.py --openmm` in the full environment for short CPU checks of the multichain preparation and checkpoint restart.
 
 ## Scheduling and privacy
 

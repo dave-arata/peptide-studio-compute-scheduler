@@ -120,6 +120,9 @@ def parameters(q,req,source):
     if kind=='inspect':
         p.update(chain='',**opts)
     if kind=='prepare':
+        if opts['chain']=='*':
+            import studio_topology
+            studio_topology.validate_complex(req['pdb'])
         p.update(platform='CPU',threads=1,**opts)
     if kind=='dynamics':
         import studio_dynamics
@@ -207,7 +210,8 @@ def execute(q,req):
             tmp.replace(path)
     params=parameters(q,req,source)
     name=f"Designer · {req['title'][:40]} · r{req['revision']} · {kind} · {key[:8]}"
-    response=q.submit(dict(kind=KINDS[kind],name=name,hold=True,target='local',params=params),
+    response=q.submit(dict(kind=KINDS[kind],name=name,hold=True,target=req.get('target','local'),
+                           fastest=req.get('fastest',False),params=params),
                       designer=dict(req,key=key,snapshot=sha(manifest)))
     with q.db() as c:
         return details(q,one(c,response['id']))

@@ -33,6 +33,8 @@ def menu(catalog):
                          help='Select a saved structure, search the Protein Data Bank or open a local PDB file.')
                 if key!='inspect':
                     f['help']+=' Preparing a new system retains one protein chain and removes ligands. Nonstandard residues may be replaced.'
+            elif name=='chain' and key in ('md_prepare','md_dynamics'):
+                f['help']='Use * for all supported protein chains. Blank keeps one chain.'
             elif name=='positions':
                 f.update(default='')
             elif name=='source':
