@@ -40,7 +40,8 @@ public class WorkItem {
     public Dictionary<string,object> @params {get;set;}
     public string Index {get;set;}
     public bool Movable {get{return state=="Held"||state=="Queued"||state=="Paused";}}
-    public bool Editable {get{return (state=="Held"||state=="Queued")&&!Directory.Exists(folder);}}
+    public bool designer {get;set;}
+    public bool Editable {get{return !designer&&(state=="Held"||state=="Queued")&&!Directory.Exists(folder);}}
     public string Tone {get{return Scheduler.ColorOf(state);}}
     public string Subtitle {get{return name==title?stamp:title;}}
     public string DeviceCaption {get{return caption??(device=="gpu"?"Local GPU":"Local CPU");}}
@@ -60,7 +61,7 @@ public class Spec {
     public string Group {get{
         if(id=="inspect"||id=="md_prepare"||id.StartsWith("dock_prep")||id=="dock_receptors"||id=="dock_ligands")return "Preparation";
         if(id.StartsWith("md"))return "Simulation";
-        if(id=="library_build"||id=="dock_library")return "Design";
+        if(id.StartsWith("design_")||id=="library_build"||id=="dock_library")return "Design";
         if(id.StartsWith("dock"))return "Docking";
         if(id.StartsWith("visual_")||id=="analysis_viewer"||id=="analysis_movie"||id=="analysis_compare")return "Visualization";
         return "Analysis";

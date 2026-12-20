@@ -59,7 +59,10 @@ def worker(key,name):
     p=q.validate(spec,ticket['params'])
     print(time.strftime('%Y-%m-%d %H:%M:%S'),spec['title'],flush=True)
     module=q.importlib.import_module(spec['module'])
+    import studio_link
+    frozen=studio_link.before(q,key,p)
     module.run(ticket['kind'],p,out)
+    studio_link.after(q,frozen,p,out)
     print('Saved in',out,flush=True)
 
 

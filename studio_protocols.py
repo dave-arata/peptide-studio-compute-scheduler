@@ -2,7 +2,7 @@
 from copy import deepcopy
 FAMILIES={}
 # Explicit registration keeps future project-specific methods out of Add task.
-PUBLIC=('md_dynamics','dock_vina','inspect','md_prepare','dock_prep_receptor',
+PUBLIC=('md_dynamics','dock_vina','inspect','design_numbering','design_relax','md_prepare','dock_prep_receptor',
         'dock_prep_ligand','library_build','md_benchmark','analysis_contacts',
         'analysis_pocket','analysis_torsion','analysis_extract','analysis_assay',
         'visual_compare','visual_viewer','visual_movie')

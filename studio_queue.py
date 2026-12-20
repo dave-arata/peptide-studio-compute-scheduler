@@ -18,7 +18,7 @@ import studio_protocols as protocols
 ROOT=Path(__file__).resolve().parent
 HOME=ROOT/'runs/studio-queue'
 PY={'main':ROOT/'.venv/Scripts/python.exe','dock':ROOT/'.dockenv/Scripts/python.exe'}
-MODULES=('studio_dynamics','studio_structure','studio_measurements','studio_visuals','studio_screening','studio_library')
+MODULES=('studio_designer','studio_dynamics','studio_structure','studio_measurements','studio_visuals','studio_screening','studio_library')
 TERMINAL=('Complete','Failed','Cancelled','Interrupted')
 ACTIVE=('Running','Pausing','Cancelling')
 ROWS="""SELECT j.*,COALESCE(r.target,'local') AS target,COALESCE(r.assigned,'') AS assigned,
@@ -124,6 +124,8 @@ def db(write=False):
         con.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)')
         con.execute("""CREATE TABLE IF NOT EXISTS routes (
             id TEXT PRIMARY KEY, target TEXT NOT NULL, assigned TEXT NOT NULL DEFAULT '', idle INTEGER NOT NULL DEFAULT 0)""")
+        import studio_link
+        studio_link.install(con)
         con.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
         yield con
         con.commit()
@@ -155,6 +157,7 @@ def view():
         return dict(items=[],paused=False,waiting=0,status='Ready')
     with db() as c:
         rows=c.execute(ROWS+'ORDER BY j.seq').fetchall()
+        frozen={r[0] for r in c.execute('SELECT id FROM designer_links')}
         config=devices.registry(c)
         monitor=False
         paused=setting(c,'pause')=='1'
@@ -166,7 +169,7 @@ def view():
     items=[]
     engines=catalog()
     for r in rows:
-        row=dict(r)
+        row=dict(r,designer=r['id'] in frozen)
         row['taskType']=protocols.family(row['kind'])
         row['title']=engines.get(row['taskType'],{}).get('title',row['title'])
         row['caption']=devices.label(row,config)
@@ -200,7 +203,8 @@ def wake():
                  stdin=sp.DEVNULL,stdout=log,stderr=log,creationflags=sp.CREATE_NO_WINDOW)
 
 
-def submit(req):
+def submit(req, *, designer=None):
+    import studio_link
     import studio_devices as devices
     engines=catalog()
     spec=engines[req['kind']]
@@ -216,8 +220,16 @@ def submit(req):
     target=req.get('target','local')
     with db(True) as c:
         devices.check_target(target,spec['id'],p,c)
+        if designer is not None:
+            if target!='local' or state!='Held' or req.get('edit'):
+                raise ValueError('Designer jobs require a held local submission.')
+            existing=studio_link.find(c,designer['key'])
+            if existing and existing['state'] not in studio_link.RETRY:
+                return {'id':existing['id']}
         seq=c.execute('SELECT COALESCE(MAX(seq),0)+1 FROM jobs').fetchone()[0]
         if req.get('edit'):
+            if studio_link.one(c,req['edit']):
+                raise ValueError('Designer snapshots are frozen. Change settings in Designer or duplicate as a standalone task.')
             old=c.execute('SELECT * FROM jobs WHERE id=?',(req['edit'],)).fetchone()
             if not old or old['state'] not in ('Held','Queued') or folder(old).exists():
                 raise ValueError('The job has already started. Use Duplicate for a new run.')
@@ -226,6 +238,8 @@ def submit(req):
             (key,seq,spec['id'],task['title'],name,json.dumps(p),device,int(spec.get('pausable',False)),
              state,'Release to queue this task.' if state=='Held' else '',0,now,now))
         c.execute('INSERT OR REPLACE INTO routes(id,target) VALUES(?,?)',(key,target))
+        if designer is not None:
+            studio_link.link(c,key,designer,p)
         if p.get('peptide') and p.get('peptide') not in ('Prepared receptor file','Receptor folder'):
             recent=json.loads(setting(c,'recent') or '[]')
             put(c,'recent',json.dumps(([p['peptide']]+[x for x in recent if x!=p['peptide']])[:12]))

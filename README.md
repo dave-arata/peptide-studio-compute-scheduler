@@ -35,7 +35,20 @@ Run setup again without `-Minimal` to add dependencies to the same environment. 
 
 For docking searches, obtain the Windows executable from [AutoDock Vina releases](https://github.com/ccsb-scripps/AutoDock-Vina/releases). Verify the download and place the executable at `.dockenv\Scripts\vina.exe`. It is distributed separately. GPU drivers are also separate. Benchmark your device with a short test before scheduling a large run.
 
-The 16 task types cover structure inspection, system preparation, benchmarking, dynamics, receptor and ligand preparation, library generation, docking, contact and pocket analysis, torsions, frame extraction, assay comparison, structure comparison, viewing and movies. New OpenMM systems use a single protein chain with Amber14 and TIP3P water. Preparation removes other chains, ligands and heterogens, may replace nonstandard residues, and attempts to repair short internal gaps. Check the prepared structure before interpreting a run. Docking scores alone do not establish experimental binding affinity.
+The 18 task types cover antibody numbering, side-chain minimization, structure inspection, system preparation, benchmarking, dynamics, receptor and ligand preparation, library generation, docking, contact and pocket analysis, torsions, frame extraction, assay comparison, structure comparison, viewing and movies. New OpenMM systems use a single protein chain with Amber14 and TIP3P water. Preparation removes other chains, ligands and heterogens, may replace nonstandard residues, and attempts to repair short internal gaps. Check the prepared structure before interpreting a run. Docking scores alone do not establish experimental binding affinity.
+
+## Designer integration
+
+In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.4 or later, choose **Tools → Compute Scheduler** and select this installation. Designer submits local **Held** tasks. Check the queue and select **Release** to start each task. Editing a frozen submission is disabled. To change parameters, submit a new task from Designer or duplicate as a separate calculation in Scheduler.
+
+- Structure inspection returns a digest-checked report. It works with the minimal installation.
+- Antibody numbering uses the optional CPU ANARCII environment. Use `.\setup-numbering.ps1` with the Windows Python 3.11 launcher. The same environment can be shared by both programs.
+- Side-chain minimization needs the full OpenMM installation and a complete standard chain without ligands or hydrogens. The task uses the author residue number and optional insertion code.
+- Protein preparation returns an atom map for review. Designer requires a matching reviewed system before it can submit Dynamics. The selected protein chain is simulated alone. The check covers identity and continuity and cannot establish chemical correctness.
+
+The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
+
+Run `python -m unittest test_scheduler test_topology test_designer` from this folder with the Scheduler environment. Tests use temporary queues and synthetic inputs.
 
 ## Scheduling and privacy
 

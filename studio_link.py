@@ -1,0 +1,252 @@
+"""Version 2 of the local Designer bridge. No job is released by this module."""
+import json
+import math
+from pathlib import Path
+import re
+import uuid
+from studio_topology import atoms, encoded, match_map, review, sha, verify_files
+import studio_designer as design
+
+KINDS={'inspect':'inspect','prepare':'md_prepare','dynamics':'md_dynamics',
+       'relax':'design_relax','numbering':'design_numbering'}
+RETRY=('Cancelled','Failed','Interrupted')
+FIELDS={'inspect':{'positions','radius'},'prepare':{'chain','ph'},
+        'dynamics':{'chain','ph','review','platform','production_ns','eq_ps','temp','replicas','interval','seed'},
+        'numbering':set(),'relax':{'ri'}}
+JOIN='SELECT j.*,d.* FROM designer_links d JOIN jobs j ON d.id=j.id '
+HEX=re.compile('[0-9a-f]{64}')
+
+
+def install(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS designer_links(
+        id TEXT PRIMARY KEY, request TEXT, revision INTEGER, digest TEXT, identity TEXT,
+        tool TEXT, settings TEXT, frozen TEXT, snapshot TEXT, output TEXT)""")
+    c.execute('CREATE INDEX IF NOT EXISTS designer_search ON designer_links(identity,revision,digest,request)')
+
+
+def link(c, task, info, params):
+    # Called in the same transaction as queue insertion.
+    c.execute('INSERT INTO designer_links VALUES(?,?,?,?,?,?,?,?,?,?)',
+              (task,info['key'],info['revision'],info['digest'],info['identity'],info['kind'],
+               encoded(info['settings']).decode(),sha(encoded(params)),info['snapshot'],None))
+
+
+def validate(req):
+    pdb=req['pdb'].encode()
+    if not 0<len(pdb)<=12_000_000 or req['digest']!=sha(pdb) or not HEX.fullmatch(req['identity']):
+        raise ValueError('Invalid molecular snapshot.')
+    if type(req['revision'])!=int or not 0<=req['revision']<=5000:
+        raise ValueError('Invalid revision.')
+    if req['action']=='history':
+        return
+    k=req['kind']
+    opts=req['settings']
+    if (req['action'] not in ('submit','status') or k not in KINDS or not isinstance(opts,dict)
+            or set(opts)!=FIELDS[k]):
+        raise ValueError('Unknown action or task parameters.')
+    def number(field,lo,hi,integer=False):
+        x=opts[field]
+        if type(x) not in ((int,) if integer else (int,float)) or not math.isfinite(x) or not lo<=x<=hi:
+            raise ValueError(f'Choose {field} between {lo} and {hi}.')
+    if k=='inspect':
+        if opts['positions'] and not re.fullmatch(r'-?\d{1,4}(,-?\d{1,4}){0,31}',opts['positions']):
+            raise ValueError('Enter up to 32 comma-separated residue numbers.')
+        number('radius',1,10)
+    if k in ('prepare','dynamics'):
+        number('ph',2,12)
+        if not re.fullmatch(r'[!-~]?',opts['chain']):
+            raise ValueError('Choose a single PDB chain.')
+    if k=='dynamics':
+        for spec in [('temp',270,350),('production_ns',.002,1000),('replicas',1,32,True),
+                     ('seed',1,2147400000,True),('interval',2,40,True),('eq_ps',0,5000,True)]:
+            number(*spec)
+        if (opts['platform'] not in ('CPU','CUDA') or opts['interval'] not in (2,4,10,20,40)
+                or not HEX.fullmatch(opts['review'])):
+            raise ValueError('Review the prepared topology and choose valid dynamics settings.')
+    if k=='relax':
+        number('ri',0,1999,True)
+
+
+def storage(q,row):
+    return q.HOME/'designer-inputs'/row['request']
+
+
+def one(c,job):
+    return c.execute(JOIN+'WHERE j.id=?',(job,)).fetchone()
+
+
+def find(c,request):
+    return c.execute(JOIN+'WHERE d.request=? ORDER BY j.created DESC LIMIT 1',(request,)).fetchone()
+
+
+def signature(req,kind,settings):
+    return sha(encoded([2,req['digest'],req['identity'],req['revision'],kind,settings]))
+
+
+def check(row,params):
+    if (KINDS[row['tool']]!=row['kind'] or sha(encoded(params))!=row['frozen']
+            or sha(Path(params['peptide']).read_bytes())!=row['digest']):
+        raise ValueError('The frozen structure or settings changed. The task cannot be used.')
+
+
+def snapshot(q,row):
+    raw=(storage(q,row)/'manifest.json').read_bytes()
+    if sha(raw)!=row['snapshot']:
+        raise ValueError('The original atom map has changed.')
+    return json.loads(raw)
+
+
+def preparation(q,req,opts):
+    key=signature(req,'prepare',dict(chain=opts['chain'],ph=opts['ph']))
+    with q.db() as c:
+        row=find(c,key)
+    if not row or row['state']!='Complete':
+        raise ValueError('Complete protein preparation for this revision and pH first.')
+    check(row,json.loads(row['params']))
+    out=q.folder(row)
+    data=json.loads(artifact(row,out))
+    if (not data['topology']['ok'] or data['token']!=opts['review'] or
+            data['inputs']!=verify_files(out,row['digest'])):
+        raise ValueError('Prepared topology is unsupported or changed. Review the matching preparation.')
+    return str(out)
+
+
+def parameters(q,req,source):
+    opts=req['settings']
+    kind=req['kind']
+    if kind in ('prepare','dynamics'):
+        design.require_openmm(kind=='prepare')
+    p=dict(peptide=str(source))
+    if kind=='inspect':
+        p.update(chain='',**opts)
+    if kind=='prepare':
+        p.update(platform='CPU',threads=1,**opts)
+    if kind=='dynamics':
+        import studio_dynamics
+        p.update(source=studio_dynamics.SETUP,previous=preparation(q,req,opts),portable=True,
+                 strong_ps=min(opts['eq_ps'],40),weak_ps=min(opts['eq_ps'],80),
+                 **{k:v for k,v in opts.items() if k not in ('review','ph')})
+    if kind in ('numbering','relax'):
+        if kind=='relax':
+            p['site']=design.sites(req['pdb'])[opts['ri']][1]
+        data=design.inputs(KINDS[kind],p,source.read_bytes())
+        if kind=='relax' and data['ri']!=opts['ri']:
+            raise ValueError('The selected side chain cannot be mapped.')
+        if kind=='numbering' and data['chains']!=req['chains']:
+            raise ValueError('The observed chains cannot be mapped to the PDB. Check nonstandard sites.')
+    return p
+
+
+def filename(row):
+    return {'prepare':'topology-review.json','dynamics':'protocol.json',
+            'inspect':'report.txt'}.get(row['tool'],'design-result.json')
+
+
+def artifact(row,out):
+    path=out/filename(row)
+    if not path.is_file() or row['output']!=sha(raw:=path.read_bytes()):
+        raise ValueError('The saved result does not match the completed Scheduler task.')
+    return raw
+
+
+def details(q,row,report=True):
+    kind=row['tool']
+    result=dict(id=row['id'],kind=kind,key=row['request'],settings=json.loads(row['settings']),
+                revision=row['revision'],state=row['state'],progress=row['pct'],message=row['message'],
+                report='',digest=row['digest'])
+    if not report:
+        return result
+    check(row,json.loads(row['params']))
+    if row['state']!='Complete':
+        return result
+    out=q.folder(row)
+    raw=artifact(row,out)
+    if kind=='inspect':
+        result['report']=raw.decode()[:12000]
+    elif kind in ('numbering','relax'):
+        result['payload']=json.loads(raw)['payload']
+    elif kind=='prepare':
+        data=json.loads(raw)
+        result['topology']=dict(data['topology'],token=data['token'])
+        result['report']=data['topology']['summary']+'\nAtom mapping · '+str(out/filename(row))
+    else:
+        p=json.loads(raw)
+        result['report']=f"{len(p['replicas'])} run(s) · {p['production_ps']/1000:g} ns each\nOutput · {out}"
+    return result
+
+
+def execute(q,req):
+    validate(req)
+    with q.db() as c:
+        if req['action']=='history':
+            rows=c.execute(JOIN+'WHERE d.identity=? AND d.revision=? AND d.digest=? ORDER BY j.created DESC',
+                           (req['identity'],req['revision'],req['digest'])).fetchall()
+            return [details(q,r,False) for r in rows]
+        kind,opts=req['kind'],req['settings']
+        key=signature(req,kind,opts)
+        previous=find(c,key)
+    if previous and (req['action']=='status' or previous['state'] not in RETRY):
+        return details(q,previous)
+    if req['action']=='status':
+        return dict(state='Not submitted',key=key,kind=kind,settings=opts,digest=req['digest'],revision=req['revision'])
+    folder=q.HOME/'designer-inputs'/key
+    folder.mkdir(parents=True,exist_ok=True)
+    source=folder/'structure.pdb'
+    # Compare the precise coordinates to the PDB-rounded copy before accepting it.
+    if kind in ('prepare','dynamics','relax','numbering'):
+        match_map(list(atoms(req['pdb'])),req['atoms'])
+    manifest=encoded(dict(format='designer-task',version=2,units='angstrom',key=key,
+                          **{k:req[k] for k in ('digest','identity','revision','kind','settings','atoms')}))
+    for path,blob in [(source,req['pdb'].encode()),(folder/'manifest.json',manifest)]:
+        if path.exists():
+            if path.read_bytes()!=blob:
+                raise ValueError('The saved Designer input differs from this snapshot.')
+        else:
+            tmp=folder/(uuid.uuid4().hex+'.tmp')
+            tmp.write_bytes(blob)
+            tmp.replace(path)
+    params=parameters(q,req,source)
+    name=f"Designer · {req['title'][:40]} · r{req['revision']} · {kind} · {key[:8]}"
+    response=q.submit(dict(kind=KINDS[kind],name=name,hold=True,target='local',params=params),
+                      designer=dict(req,key=key,snapshot=sha(manifest)))
+    with q.db() as c:
+        return details(q,one(c,response['id']))
+
+
+def before(q,job,params):
+    with q.db() as c:
+        row=one(c,job)
+    if not row:
+        return
+    check(row,params)
+    data=snapshot(q,row)
+    if row['tool']=='dynamics' and preparation(q,data,data['settings'])!=params['previous']:
+        raise ValueError('Wrong preparation directory.')
+    return row
+
+
+def after(q,row,params,out):
+    if row is None or (out/'paused').exists():
+        return
+    check(row,params)
+    data=snapshot(q,row)
+    kind=row['tool']
+    path=out/filename(row)
+    if kind=='prepare':
+        path.write_bytes(encoded(review(out,data,row['digest'],row['request'])))
+    raw=path.read_bytes()
+    if kind=='inspect' and ('SHA256 '+row['digest']).encode() not in raw:
+        raise ValueError('Inspection result does not match the frozen structure.')
+    if kind in ('numbering','relax'):
+        r=json.loads(raw)
+        if (r['kind']!=row['kind'] or r['digest']!=row['digest'] or r['site']!=params.get('site')):
+            raise ValueError('Wrong engine result.')
+    if kind=='dynamics':
+        p=json.loads(raw)
+        if (p['pdb_sha256']!=row['digest'] or p['task']!=row['kind'] or
+                any(p['parameters'][k]!=v for k,v in params.items())):
+            raise ValueError('Dynamics protocol does not match the submitted settings.')
+        if verify_files(out,row['digest'])['hashes']!=verify_files(Path(params['previous']),row['digest'])['hashes']:
+            raise ValueError('Dynamics did not use the reviewed topology.')
+    with q.db(True) as c:
+        c.execute('UPDATE designer_links SET output=? WHERE id=?',(sha(raw),row['id']))
