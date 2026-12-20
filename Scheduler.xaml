@@ -1,0 +1,361 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Peptide Studio Compute Scheduler"
+        Width="1060" Height="774" MinWidth="925" MinHeight="565" WindowStartupLocation="CenterScreen"
+        Background="#F3F7F8" Foreground="#142E38" FontFamily="Segoe UI" FontSize="13"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Ink" Color="#142E38"/>
+    <SolidColorBrush x:Key="Muted" Color="#526B75"/>
+    <SolidColorBrush x:Key="Line" Color="#D7E2E6"/>
+    <SolidColorBrush x:Key="Teal" Color="#086C65"/>
+    <Style TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="#184653"/>
+      <Setter Property="BorderBrush" Value="#BCCFD6"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="13,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border Name="button" CornerRadius="5" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="button" Property="Background" Value="#DDEFEF"/><Setter Property="Foreground" Value="#07524F"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="button" Property="Background" Value="#BEDFD9"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="button" Property="Opacity" Value=".43"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="button" Property="BorderBrush" Value="#3786AB"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="RadioButton" x:Key="Nav">
+      <Setter Property="Foreground" Value="#CADDE3"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="17,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border Name="mark" Background="Transparent" BorderThickness="0,3,0,3" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="mark" Property="Background" Value="#1C4050"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="mark" Property="BorderBrush" Value="#69D9C0"/><Setter Property="Foreground" Value="White"/><Setter TargetName="mark" Property="BorderThickness" Value="0,0,0,3"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="mark" Property="Background" Value="#244756"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ProgressBar">
+      <Setter Property="Foreground" Value="#07837A"/><Setter Property="Background" Value="#DDE9EB"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="5"/>
+              <Border Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="5"/>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ListBox">
+      <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="{StaticResource Ink}"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border BorderThickness="0,1,0,0" BorderBrush="#E4EBEE">
+              <Border Name="item" BorderThickness="4,0,0,0" BorderBrush="Transparent" Background="White" Padding="13,0,12,0">
+                <ContentPresenter HorizontalAlignment="Stretch"/>
+              </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="item" Property="Background" Value="#F4F9FA"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="#E6F4F2"/><Setter TargetName="item" Property="BorderBrush" Value="#0E8075"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="item" Property="BorderBrush" Value="#2D779F"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Hint" BasedOn="{StaticResource {x:Type TextBlock}}">
+      <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{StaticResource Muted}"/>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="57"/><RowDefinition Height="*"/><RowDefinition Height="36"/></Grid.RowDefinitions>
+    <Border Background="#102937" Padding="24,0,16,0">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <RadioButton Name="ActiveTab" Content="Tasks" Style="{StaticResource Nav}" ToolTip="Ctrl+1"/>
+          <RadioButton Name="QueueTab" IsChecked="True" Content="Queue" Style="{StaticResource Nav}" ToolTip="Ctrl+4"/>
+          <RadioButton Name="HistoryTab" Content="Task history" Style="{StaticResource Nav}" ToolTip="Ctrl+2"/>
+          <RadioButton Name="BackupTab" Content="Outputs" Style="{StaticResource Nav}" ToolTip="Ctrl+3"/>
+          <Button Name="Settings" Content="Settings" Background="#173D4A" Foreground="#E8F5F5" BorderBrush="#527380" Margin="10,0,0,0" ToolTip="Manage computers, idle rules and SSH settings"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal">
+          <Viewbox Width="34" Height="34">
+            <Canvas Width="40" Height="40">
+              <Rectangle Fill="#173D44" Width="40" Height="40" RadiusX="9" RadiusY="9"/>
+              <Path Data="M11 13 L23 8 30 21 18 30 Z" Stroke="#69D9C0" StrokeThickness="2.5"/>
+              <Path Data="M7,13 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M20,8 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M26,21 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 M15,30 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" Fill="#A8EEDC"/>
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="Peptide Studio" FontWeight="SemiBold" Foreground="White" Margin="10,0,0,0" FontSize="18"/>
+          <Border Width="1" Height="20" Background="#41616F" Margin="15,0"/>
+          <TextBlock Text="Compute Scheduler" FontSize="16" Foreground="#CDDFE5"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Row="1" Name="MainPage">
+      <Grid Margin="24,15,24,15">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Grid Margin="0,0,0,12">
+          <StackPanel HorizontalAlignment="Left">
+            <TextBlock Text="Task activity" FontSize="24" FontWeight="SemiBold"/>
+            <TextBlock Foreground="{StaticResource Muted}" FontSize="13" Text="Scheduled and running work across your computers" Margin="1,3,0,0"/>
+          </StackPanel>
+          <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+            <Ellipse Name="Health" Width="8" Height="8" Fill="#118676" Margin="0,0,7,0"/>
+            <TextBlock Name="Running" FontWeight="SemiBold" Margin="0,0,14,0" Text="Connecting"/>
+            <Button Name="Refresh" ToolTip="Refresh now (F5)" AutomationProperties.Name="Refresh now" FontFamily="Segoe MDL2 Assets" FontSize="15" Content="&#xE72C;" Width="32" Height="30" Padding="0"/>
+            <Button Name="NewTask" Content="＋  Add task" Background="#086C65" Foreground="White" BorderBrush="#086C65" Margin="10,0,0,0" ToolTip="Ctrl+N"/>
+          </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="White" CornerRadius="8" Padding="17,11,17,13" Margin="0,0,0,14">
+          <StackPanel>
+            <DockPanel LastChildFill="True">
+              <TextBlock Name="Percent" DockPanel.Dock="Left" FontSize="34" FontWeight="SemiBold" Foreground="#086C65" Text="—" Margin="0,-2,18,0"/>
+              <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                <TextBlock Name="Total" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                <TextBlock Name="Remaining" HorizontalAlignment="Right" Style="{StaticResource Hint}"/>
+              </StackPanel>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Overall progress" FontSize="14" FontWeight="SemiBold"/>
+                <TextBlock Name="Analysis" Style="{StaticResource Hint}" Margin="0,2,12,0" Text="Loading queue…"/>
+              </StackPanel>
+            </DockPanel>
+            <ProgressBar Height="10" Name="PrimaryBar" Margin="0,9,0,0" AutomationProperties.Name="Primary production progress"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="35"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border Background="#EBF1F3" CornerRadius="7,7,0,0" Padding="17,0,12,0">
+              <Grid TextElement.FontSize="12" TextElement.FontWeight="SemiBold" TextElement.Foreground="#45616D">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="136"/><ColumnDefinition Width="*"/><ColumnDefinition Width="84"/><ColumnDefinition Width="85"/><ColumnDefinition Width="123"/><ColumnDefinition Width="122"/></Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="Device"/>
+          <TextBlock Grid.Column="1" Text="Task"/>
+          <TextBlock Grid.Column="2" Text="Progress"/>
+          <TextBlock Grid.Column="3" Text="Resource"/>
+          <TextBlock Grid.Column="4" Text="Job"/>
+          <TextBlock Grid.Column="5" Text="Updated"/>
+          <TextBlock Grid.Column="6" Text="Status"/>
+              </Grid>
+            </Border>
+            <ListBox Grid.Row="1" Name="Jobs" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False" AutomationProperties.Name="Simulation tasks">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid MinHeight="48" ToolTip="{Binding message}">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="136"/><ColumnDefinition Width="*"/><ColumnDefinition Width="84"/><ColumnDefinition Width="85"/><ColumnDefinition Width="123"/><ColumnDefinition Width="122"/></Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{Binding Accent}" Margin="0,0,9,0" Text="{Binding Icon}"/>
+                      <TextBlock Text="{Binding gpu}" FontWeight="SemiBold" FontSize="14"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding name}" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding role}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,24,0">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Percentage}" FontWeight="SemiBold" Foreground="{Binding Accent}"/>
+                        <TextBlock Text="{Binding Production}"/>
+                      </DockPanel>
+                      <ProgressBar Height="6" Margin="0,7,0,1" Foreground="{Binding Accent}" Value="{Binding pct}"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding rate}" ToolTip="{Binding memory}" FontSize="14"/>
+                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding eta}"/>
+                    <StackPanel Grid.Column="5" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding checkpoint}"/>
+                      <TextBlock Text="{Binding where}" Style="{StaticResource Hint}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <DockPanel Grid.Column="6" VerticalAlignment="Center">
+                      <Ellipse DockPanel.Dock="Left" Fill="{Binding Tone}" Height="7" Width="7" Margin="0,0,7,0"/>
+                      <TextBlock Text="{Binding state}" Foreground="{Binding Tone}" FontWeight="SemiBold" FontSize="12.5"/>
+                    </DockPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{StaticResource Line}" Padding="17,13,17,14" CornerRadius="0,0,7,7" Background="#FCFDFD">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock Name="Choice" FontSize="15" FontWeight="SemiBold" Text="Select a task"/>
+                </DockPanel>
+                <TextBlock Name="Detail" Foreground="{StaticResource Muted}" Margin="0,4,0,11"/>
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Name="ViewLog" Content="View log" Margin="0,0,8,0"/>
+                    <Button Name="Folder" Content="Open folder"/>
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal">
+                    <Button Name="Pause" Background="#086C65" BorderBrush="#086C65" Foreground="White" MinWidth="97">
+                      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE769;" Margin="0,0,8,0"/><TextBlock Text="Pause"/></StackPanel>
+                    </Button>
+                    <Button Name="Resume" Content="Resume" Margin="8,0,0,0" MinWidth="90"/>
+                    <Button Name="CancelJob" Content="Cancel task…" Foreground="#9A3A33" BorderBrush="#E2C4BF" Margin="8,0,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <Grid Name="QueuePage" Grid.Row="1" Visibility="Collapsed" Margin="24,17,24,15">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,14">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Name="ToggleDispatch" Content="Pause queue" ToolTip="Leave running work alone and hold new starts."/>
+          <Button Name="AddTask" Content="＋  Add task" Background="#086C65" Foreground="White" BorderBrush="#086C65" Margin="9,0,0,0" ToolTip="Ctrl+N"/>
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Text="Task queue" FontSize="24" FontWeight="SemiBold"/>
+          <TextBlock Name="QueueState" Foreground="{StaticResource Muted}" Margin="1,4,0,0" Text="Loading tasks…"/>
+        </StackPanel>
+      </DockPanel>
+      <DockPanel Grid.Row="1" Margin="1,0,0,10">
+        <CheckBox DockPanel.Dock="Right" Name="ShowDone" Content="Show finished tasks" IsChecked="True" VerticalAlignment="Center" Foreground="#345563" Cursor="Hand"/>
+        <TextBlock Text="One CPU and one GPU task per computer. The queue keeps running when you close this window." Foreground="#48616D"/>
+      </DockPanel>
+      <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="7">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Border Background="#EBF1F3" Padding="17,0,12,0" CornerRadius="7,7,0,0">
+            <Grid TextElement.FontWeight="SemiBold" TextElement.Foreground="#45616D" TextElement.FontSize="12">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="115"/><ColumnDefinition Width="118"/><ColumnDefinition Width="114"/></Grid.ColumnDefinitions>
+              <TextBlock Text="#"/><TextBlock Grid.Column="1" Text="Task"/><TextBlock Grid.Column="2" Text="Peptide"/><TextBlock Grid.Column="3" Text="Compute on"/><TextBlock Grid.Column="4" Text="Progress"/><TextBlock Grid.Column="5" Text="Status"/>
+            </Grid>
+          </Border>
+          <ListBox Grid.Row="1" Name="QueueItems" AutomationProperties.Name="Scheduled tasks" ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid Height="61" ToolTip="{Binding message}">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="115"/><ColumnDefinition Width="118"/><ColumnDefinition Width="114"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Index}" VerticalAlignment="Center" Style="{StaticResource Hint}"/>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="{Binding name}" FontSize="14" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Protein}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                  <TextBlock Grid.Column="3" Text="{Binding DeviceCaption}" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,26,0">
+                    <TextBlock Text="{Binding Percent}" FontWeight="SemiBold" Foreground="{Binding Tone}"/>
+                    <ProgressBar Height="6" Value="{Binding pct}" Foreground="{Binding Tone}" Margin="0,5,0,0"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="5" Text="{Binding StatusText}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{Binding Tone}"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Name="QueueEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,10">
+            <TextBlock Text="No tasks waiting" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+            <TextBlock Foreground="{StaticResource Muted}" Text="Choose Add task to configure a simulation, docking search or analysis." Margin="0,5,0,0"/>
+          </StackPanel>
+          <Border Grid.Row="2" Name="QueueActions" BorderBrush="#D7E2E6" BorderThickness="0,1,0,0" Padding="16,12,16,14" Background="#FCFDFD" CornerRadius="0,0,7,7">
+            <StackPanel>
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Name="QWhen" Style="{StaticResource Hint}"/>
+                <TextBlock Name="QName" FontSize="15" FontWeight="SemiBold"/>
+              </DockPanel>
+              <TextBlock Name="QDetail" Margin="0,4,0,12" Foreground="{StaticResource Muted}" TextWrapping="Wrap" MaxHeight="56"/>
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Name="QLog" Content="View log" Margin="0,0,8,0"/>
+                  <Button Name="QFolder" Content="Open output" Foreground="White" Background="#086C65" BorderBrush="#086C65"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                  <Button Name="QUp" Content="↑" FontSize="17" Width="32" Padding="0" ToolTip="Move up" AutomationProperties.Name="Move up"/>
+                  <Button Name="QDown" Content="↓" FontSize="17" Width="32" Padding="0" ToolTip="Move down" AutomationProperties.Name="Move down" Margin="5,0,0,0"/>
+                  <Button Name="QHold" Content="Hold" Margin="8,0,0,0"/>
+                  <Button Name="QEdit" Content="Edit" Margin="8,0,0,0"/>
+                  <Button Name="QCopy" Content="Duplicate" ToolTip="Review the parameters and create a separate run." Margin="8,0,0,0"/>
+                  <Button Name="QCancel" Content="Cancel task…" Foreground="#9A3A33" BorderBrush="#E2C4BF" Margin="8,0,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+    <Grid Name="RecordPage" Grid.Row="1" Visibility="Collapsed" Margin="24,18,24,17">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel>
+        <DockPanel>
+          <StackPanel Name="HistoryFilter" Orientation="Horizontal" DockPanel.Dock="Right">
+            <CheckBox Name="IncludeEvents" Content="Show events" VerticalAlignment="Center" Margin="0,0,18,0"/>
+            <TextBlock Text="Find" Margin="0,0,8,0"/>
+            <TextBox Name="SearchHistory" AutomationProperties.Name="Search history" Width="226" Height="31" Padding="7,2" VerticalContentAlignment="Center" BorderBrush="#B4C7CD" ToolTip="Search by task, type, peptide, residue or status"/>
+            <Button Name="ClearHistorySearch" Content="Clear" Margin="6,0,0,0" Height="31" Padding="10,0"/>
+          </StackPanel>
+          <TextBlock Name="RecordTitle" FontSize="24" FontWeight="SemiBold"/>
+        </DockPanel>
+        <TextBlock Name="RecordHint" Foreground="{StaticResource Muted}" Margin="1,4,0,15"/>
+      </StackPanel>
+      <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="7" Padding="0,0,0,4">
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Background="#EBF1F3" Padding="17,0,12,0" Height="35" CornerRadius="7,7,0,0">
+            <Grid TextElement.FontWeight="SemiBold" TextElement.Foreground="#45616D">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="175"/><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
+              <TextBlock Text="Local time"/><TextBlock Grid.Column="1" Name="RecordType"/><TextBlock Grid.Column="2" Name="RecordDetails" Text="Details"/><TextBlock Grid.Column="3" Text="Status"/>
+            </Grid>
+          </Border>
+          <ListBox Name="Records" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Task records">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid MinHeight="51" ToolTip="{Binding detail}">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="175"/><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="120"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding stamp}" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+                  <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding title}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,12,6"/>
+                  <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,6,16,6">
+                    <TextBlock Text="{Binding taskType}" Foreground="#096D61" FontWeight="SemiBold" Visibility="{Binding TypeVisible}" Margin="0,0,0,2"/>
+                    <TextBlock Text="{Binding detail}" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                  <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding state}" FontWeight="SemiBold" Foreground="{Binding Tone}"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <DockPanel Grid.Row="2" Margin="0,12,0,0">
+        <Button DockPanel.Dock="Right" Name="OpenRecord" Content="Open report" Foreground="White" Background="#086C65" BorderBrush="#086C65"/>
+        <Button DockPanel.Dock="Right" Name="RepeatRecord" Content="Repeat task…" Margin="0,0,8,0" ToolTip="Review the original procedure and its inputs before starting a separate run."/>
+        <Button DockPanel.Dock="Right" Name="AdaptRecord" Content="Use as template…" Margin="0,0,8,0" ToolTip="Start a general task with compatible settings. Choose a new structure, input files and sites."/>
+        <TextBlock Name="RecordCount" Foreground="{StaticResource Muted}"/>
+      </DockPanel>
+    </Grid>
+    <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="#EAF0F2" Padding="24,0">
+      <DockPanel TextElement.FontSize="12" TextElement.Foreground="#47606B">
+        <TextBlock Name="LastRead" DockPanel.Dock="Right" Margin="15,0,0,0"/>
+        <TextBlock Name="Disk" DockPanel.Dock="Right"/>
+        <TextBlock Name="Notice" Text="Reading queue…"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>
