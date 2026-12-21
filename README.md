@@ -39,7 +39,7 @@ The 18 task types cover antibody numbering, side-chain minimization, structure i
 
 ## Designer integration
 
-In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or later, choose **Tools → Compute Scheduler** and select this installation. Designer submits **Held** tasks. Use the dockable Scheduler pane for queue controls and playback of completed Designer dynamics runs. Check the queue and select **Release** to start each task. Editing a frozen submission is disabled. To change parameters, submit a new task from Designer or duplicate as a separate calculation in Scheduler.
+In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or later, choose **Tools → Compute Scheduler** and select this installation. Designer 0.5.1 adds the standalone catalog and device settings in the docked and detached panes. **Add task** opens the full catalog. Choose **Hold until I release it** to review a standalone task before dispatch. **From design** submits a **Held** task tied to the active molecular revision. The Tasks view distinguishes live ns/day from previous measurements and checks configured SSH computers in the background. Use the dockable Scheduler pane for queue controls and playback of completed Designer dynamics runs. Check the queue and select **Release** to start each task. Editing a frozen submission is disabled. To change parameters, submit a new task from Designer or duplicate as a separate calculation in Scheduler.
 
 - Structure inspection returns a digest-checked report. It works with the minimal installation.
 - Antibody numbering uses the optional CPU ANARCII environment. Use `.\setup-numbering.ps1` with the Windows Python 3.11 launcher. The same environment can be shared by both programs.
