@@ -1,0 +1,21 @@
+{
+  "fixture_sha256": {
+    "4BJX-input.mol": "b622399b941a4e5b99a83d3160a1120bd3ae1ddc78a2fb6ca3e0b7713138d3f7",
+    "4BJX-reference.mol": "6a8c543b6d218357d895b32d8a2fabe692619b3cbe5f09eedfb138f64614ece6",
+    "4BJX.pdb": "5d18376e6f65557a487a39ffbe7a796cae39419307f8527942903a547ce26999",
+    "4CLB-input.mol": "626b89833a76ab819ee366044f94c1240443d239ea7dbc6ab315b91d00cdb36c",
+    "4CLB-reference.mol": "e04f6a68d61f67c6be659043c40ccb27db5bdeaebd65d9e34be55719034fc4d5",
+    "4CLB.pdb": "9b65d1794ab7cfb3c7d531b3e1746ae0403f8516be6db971354ecbb6cefb9b78",
+    "4LRG-input.mol": "767415e0020a0f57b6fca826cae4f161c45094a2fed63d687d0556f09277b046",
+    "4LRG-reference.mol": "38be3a9329e7a31212ca9de7a4f3861db357a1755a05c365ee0878e5f3fccd59",
+    "4LRG.pdb": "2c151ca871e0e040e87e901fb4a05547dd280545d8fbde052ce520c1b30dc035"
+  },
+  "source_sha256": {
+    "https://files.rcsb.org/download/4BJX.pdb": "7835025ffa5f44aeb7b78af04715e646d470fdbc5d9a48d465620933da1eb9c7",
+    "https://files.rcsb.org/download/4CLB.pdb": "21c5fbec0a784ae172ea91e7e67f05a849be4930c376ec25ab690c910d111ad0",
+    "https://files.rcsb.org/download/4LRG.pdb": "b186fd90e3acfd9eb06703a1c8d9b382608eef37c505bceed7a6fb1c2b47b9d4",
+    "https://files.rcsb.org/ligands/download/1XB.cif": "86d664fd89bb48a46e4cb82448fca6508170b614f2328d537d8f85b5045ac5aa",
+    "https://files.rcsb.org/ligands/download/73B.cif": "7daf76d3eaf449f998936db283f92350762f1f6d2548cd8c5ef38c4e9bb360f4",
+    "https://files.rcsb.org/ligands/download/83T.cif": "0fd9df45c936bc7b02e6369ad293cb66858a20d3261a336c361f1940fdd78735"
+  }
+}

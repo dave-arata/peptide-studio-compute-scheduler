@@ -9,6 +9,7 @@ import re
 import sys
 
 import studio_docking as dock
+import studio_flex as flex
 
 SEARCH = 'dock_vina'
 RECEPTOR = 'dock_prep_receptor'
@@ -44,6 +45,10 @@ def specs():
                   'Search for ligand poses with AutoDock Vina. Use a single receptor or an aligned ensemble, and one ligand or a library. Scores do not establish binding affinity.',
                   [_peptide(), _chain(),
                    f('receptor', 'Receptor (.pdbqt)', 'file', '', when={'peptide':FILE}),
+                   f('flexible', 'Use flexible side chains', 'bool', False, when={'peptide':FILE},
+                     help='Select the rigid part above and the paired movable part below. Designer can prepare both files.'),
+                   f('flex_file', 'Flexible residues (.pdbqt)', 'file', '', when={'peptide':FILE,'flexible':True},
+                     help='Meeko flexible receptor file for one to four residues, prepared with the selected rigid part.'),
                    f('receptors', 'Receptor folder', 'folder', '', when={'peptide':PANEL},
                      help='Every PDBQT in this folder must be a rigid receptor in the same coordinate frame.'),
                    dock.pick('ligand', 'Ligand source', [ONE, LIBRARY]),
@@ -121,6 +126,11 @@ def _inputs(p):
 
 
 def validate(kind,p):
+    if kind==SEARCH:
+        import studio_ligand
+        if studio_ligand.selected(p):
+            studio_ligand.inputs(p)
+            return
     if kind==LIGAND:
         path=Path(p['ligand_file'])
         if path.suffix.lower() not in ('.mol','.sdf'):
@@ -136,8 +146,13 @@ def validate(kind,p):
     if kind==SEARCH:
         if not dock.VINA.is_file():
             raise ValueError('The docking environment is missing vina.exe.')
-        _protocol(p)
-        _inputs(p)
+        pro=_protocol(p)
+        recs,_=_inputs(p)
+        if p.get('flexible'):
+            if p['peptide']!=FILE:
+                raise ValueError('Flexible docking needs one prepared receptor pair.')
+            paired=dock.check_file(p['flex_file'],'.pdbqt')
+            flex.prepare(recs[0],paired,pro['center_A'],pro['size_A'])
         if p.get('compare'):
             if p['ligand']!=ONE:
                 raise ValueError('Reference comparison requires one ligand.')
@@ -167,7 +182,7 @@ def _prepare_receptor(source,chain,out):
     return target
 
 
-def _ligands(p,out):
+def _ligands(p,out,progress=True):
     from rdkit import Chem
     from rdkit.Chem import AllChem
     from meeko import MoleculePreparation,PDBQTWriterLegacy
@@ -215,7 +230,8 @@ def _ligands(p,out):
             Chem.MolToMolFile(mol,str(ready/(tag+'.mol')))
             writer.writerow([i,tag+'.pdbqt',_label(mol.GetProp('_Name') if mol.HasProp('_Name') else ''),
                              Chem.GetFormalCharge(mol),Chem.MolToSmiles(Chem.RemoveHs(mol))])
-            dock.progress(i,total,'Ligands prepared')
+            if progress:
+                dock.progress(i,total,'Ligands prepared')
 
 
 def _label(value):
@@ -246,7 +262,7 @@ def _rmsd(pose,reference):
     return math.sqrt(sum(math.dist(a,b)**2 for (_,a),(_,b) in zip(pose,reference))/len(pose))
 
 
-def _poses(path,reference,cutoff):
+def _poses(path,reference,cutoff,prepared=None):
     blocks=path.read_text(encoding='ascii').split('MODEL ')[1:]
     if not blocks:
         raise ValueError('Missing Vina poses.')
@@ -256,8 +272,13 @@ def _poses(path,reference,cutoff):
         if (int(lines[0])!=rank or lines[-1]!='ENDMDL' or len(scores)!=1 or not math.isfinite(scores[0])):
             raise ValueError('Invalid Vina output.')
         row=dict(rank=rank,vina_score=scores[0])
+        ligand,moving=flex.split(block)
+        if prepared is not None:
+            flex.positions(moving,prepared)
+        elif moving:
+            raise ValueError('A rigid search returned unexpected flexible side chains.')
         if reference:
-            rmsd=_rmsd(_heavy(block),reference)
+            rmsd=_rmsd(_heavy(ligand),reference)
             row.update(heavy_atom_rmsd_A=rmsd,within_cutoff=rmsd<=cutoff)
         yield row
 
@@ -265,6 +286,17 @@ def _poses(path,reference,cutoff):
 def _screen(p,out):
     recs,ligs=_inputs(p)
     pro=_protocol(p)
+    prepared=None
+    if p.get('flexible'):
+        source=Path(p['flex_file'])
+        staged=out/flex.FILENAME
+        if source.resolve()!=staged.resolve():
+            if not staged.exists():
+                staged.write_bytes(source.read_bytes())
+            elif _hash(staged)!=_hash(source):
+                raise ValueError('The supplied flexible receptor changed. Start a separate search.')
+        prepared=flex.prepare(recs[0],staged,pro['center_A'],pro['size_A'])
+        pro.update(flex_sha256=_hash(staged),flex_sites=sorted({k[0] for k in prepared}))
     reference=None
     if p.get('compare'):
         ref=Path(p['reference'])
@@ -310,6 +342,8 @@ def _screen(p,out):
                     if path.is_file() and receipt.is_file():
                         meta=json.loads(receipt.read_bytes())
                         expected=dict(engine=pro['vina_sha256'],receptor=_hash(rec),ligand=_hash(lig))
+                        if prepared is not None:
+                            expected['flex']=pro['flex_sha256']
                         if (meta['output']!=_hash(path) or
                                 any(meta['inputs'][k]!=v for k,v in expected.items())):
                             raise ValueError('Input or saved pose changed for '+key+'. Start a separate task.')
@@ -317,7 +351,7 @@ def _screen(p,out):
                         path=dock.execute(out,pro,ligand_id,receptor_id,seed,rec,lig,custom=True)
                         if not path:
                             return
-                    for mode in _poses(path,reference,p.get('threshold')):
+                    for mode in _poses(path,reference,p.get('threshold'),prepared):
                         row=dict(receptor=_label(manifest['receptors'][i]['name']),ligand=_label(lig.name),
                                  seed=seed,pose_file=path.relative_to(out).as_posix(),**mode)
                         modes.writerow(row)
@@ -336,6 +370,9 @@ def run(kind,p,out):
     out.mkdir(exist_ok=True,parents=True)
     dock.dump(out/'docking_parameters.json',dict(task=kind,parameters=p))
     if kind==SEARCH:
+        import studio_ligand
+        if studio_ligand.selected(p):
+            return studio_ligand.run(p,out)
         _screen(p,out)
     elif kind==RECEPTOR:
         _prepare_receptor(Path(p['peptide']),p['chain'],out)

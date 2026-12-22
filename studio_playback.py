@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import zipfile
 
-import studio_link as link
+import io
 from studio_topology import atoms, encoded, match_map, sha
 
 MAX_SITES = 48000
@@ -35,6 +35,7 @@ def _time(t,i):
 
 
 def _read_record(q,job):
+    import studio_link as link
     if not isinstance(job,str) or not re.fullmatch('[a-f0-9]{32}',job):
         raise ValueError('Select a valid Scheduler task.')
     with q.db() as con:
@@ -96,21 +97,37 @@ def _encode(array):
     return base64.b64encode(array.astype('<f4',copy=False).tobytes()).decode('ascii')
 
 
-def _part(path,system,sites,expected):
+def _part(path,system,sites,expected,fingerprints=None,boxes=None):
     import numpy as np
     if not path.is_file():
         raise ValueError('Missing trajectory block '+path.name+'.')
     try:
         count=len(expected)
-        with zipfile.ZipFile(path) as z:
+        source=path
+        if fingerprints is not None:
+            if path.stat().st_size>24*count*sites+10_000_000:
+                raise ValueError('Oversized trajectory block.')
+            raw=path.read_bytes()
+            fingerprints.append(sha(raw))
+            source=io.BytesIO(raw)
+        with zipfile.ZipFile(source) as z:
             if (z.getinfo('xyz_nm.npy').file_size>24*count*sites+1024 or
+                    (boxes is not None and 'box_nm.npy' in z.namelist() and z.getinfo('box_nm.npy').file_size>72*count+1024) or
                     z.getinfo('time_ps.npy').file_size>8*count+1024 or
                     z.getinfo('system.npy').file_size>4096):
                 raise ValueError('Unrecognized trajectory block dimensions.')
-        with np.load(path,allow_pickle=False) as arr:
+        if fingerprints is not None:
+            source.seek(0)
+        with np.load(source,allow_pickle=False) as arr:
             if str(arr['system'])!=system or not np.array_equal(arr['time_ps'],expected):
                 raise ValueError('Incorrect simulation system or frame times in '+path.name+'.')
             xyz=arr['xyz_nm']
+            if boxes is not None and 'box_nm' in arr:
+                box=arr['box_nm']
+                if (box.shape!=(count,3,3) or box.dtype.kind!='f' or not np.isfinite(box).all()
+                        or np.any(np.linalg.det(box)<=1e-10)):
+                    raise ValueError('Invalid simulation unit cell.')
+                boxes.extend(box)
             if (xyz.shape!=(count,sites,3) or xyz.dtype.kind!='f' or not np.isfinite(xyz).all()):
                 raise ValueError('Invalid atom count or coordinates in '+path.name+'.')
             return xyz

@@ -103,6 +103,8 @@ def run():
         builtins.print=progress
         if kind=='inspect':
             import studio_structure as engine
+        elif kind=='analysis_replicas':
+            import studio_ensemble as engine
         elif kind=='design_relax':
             import studio_designer as engine
         else:
@@ -117,7 +119,10 @@ def run():
                         'pdbfixer==1.12.0','mdtraj==1.11.1.post2','scipy==1.17.1',
                         'packaging','pyparsing','legacy-cgi; python_version >= "3.13"'],check=True,timeout=900)
                     (deps/'ready').touch()
-            import studio_dynamics as engine
+            if kind=='partner_search':
+                import studio_partner_task as engine
+            else:
+                import studio_dynamics as engine
         try:
             boundary()
             engine.run(kind,p,OUT)

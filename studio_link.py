@@ -8,7 +8,7 @@ from studio_topology import atoms, encoded, match_map, review, sha, verify_files
 import studio_designer as design
 
 KINDS={'inspect':'inspect','prepare':'md_prepare','dynamics':'md_dynamics',
-       'relax':'design_relax','numbering':'design_numbering'}
+       'relax':'design_relax','numbering':'design_numbering','ensemble':'analysis_replicas','docking':'dock_vina','partner':'partner_search'}
 RETRY=('Cancelled','Failed','Interrupted')
 FIELDS={'inspect':{'positions','radius'},'prepare':{'chain','ph'},
         'dynamics':{'chain','ph','review','platform','production_ns','eq_ps','temp','replicas','interval','seed'},
@@ -41,7 +41,7 @@ def validate(req):
         return
     k=req['kind']
     opts=req['settings']
-    if (req['action'] not in ('submit','status') or k not in KINDS or not isinstance(opts,dict)
+    if (req['action'] not in ('submit','status') or k not in FIELDS or not isinstance(opts,dict)
             or set(opts)!=FIELDS[k]):
         raise ValueError('Unknown action or task parameters.')
     def number(field,lo,hi,integer=False):
@@ -54,8 +54,8 @@ def validate(req):
         number('radius',1,10)
     if k in ('prepare','dynamics'):
         number('ph',2,12)
-        if not re.fullmatch(r'[!-~]?',opts['chain']):
-            raise ValueError('Choose a single PDB chain.')
+        if not re.fullmatch(r'[!-~]?|@ATP|@ADP',opts['chain']):
+            raise ValueError('Choose a PDB chain, * for a protein complex, @ATP or @ADP for a nucleotide preset.')
     if k=='dynamics':
         for spec in [('temp',270,350),('production_ns',.002,1000),('replicas',1,32,True),
                      ('seed',1,2147400000,True),('interval',2,40,True),('eq_ps',0,5000,True)]:
@@ -85,7 +85,7 @@ def signature(req,kind,settings):
 
 def check(row,params):
     if (KINDS[row['tool']]!=row['kind'] or sha(encoded(params))!=row['frozen']
-            or sha(Path(params['peptide']).read_bytes())!=row['digest']):
+            or (row['tool']!='ensemble' and sha(Path(params['peptide']).read_bytes())!=row['digest'])):
         raise ValueError('The frozen structure or settings changed. The task cannot be used.')
 
 
@@ -123,6 +123,9 @@ def parameters(q,req,source):
         if opts['chain']=='*':
             import studio_topology
             studio_topology.validate_complex(req['pdb'])
+        if opts['chain'] in ('@ATP','@ADP'):
+            import studio_cofactor
+            studio_cofactor.parse(req['pdb'],opts['chain'])
         p.update(platform='CPU',threads=1,**opts)
     if kind=='dynamics':
         import studio_dynamics
@@ -166,6 +169,10 @@ def details(q,row,report=True):
     raw=artifact(row,out)
     if kind=='inspect':
         result['report']=raw.decode()[:12000]
+    elif kind=='ensemble':
+        result['report']='Replica comparison saved in '+str(out/'replicas.csv')
+    elif kind=='docking':
+        result['report']='Docking results saved in '+str(out/'poses.sdf')
     elif kind in ('numbering','relax'):
         result['payload']=json.loads(raw)['payload']
     elif kind=='prepare':
@@ -182,7 +189,9 @@ def execute(q,req):
     validate(req)
     with q.db() as c:
         if req['action']=='history':
-            rows=c.execute(JOIN+'WHERE d.identity=? AND d.revision=? AND d.digest=? ORDER BY j.created DESC',
+            # Docking uses its own project history. Avoid copying every full MOL
+            # block into the unrelated inspection, preparation and dynamics UI.
+            rows=c.execute(JOIN+"WHERE d.identity=? AND d.revision=? AND d.digest=? AND d.tool NOT IN ('docking','partner') ORDER BY j.created DESC",
                            (req['identity'],req['revision'],req['digest'])).fetchall()
             return [details(q,r,False) for r in rows]
         kind,opts=req['kind'],req['settings']
@@ -224,6 +233,19 @@ def before(q,job,params):
         return
     check(row,params)
     data=snapshot(q,row)
+    if row['tool']=='partner':
+        import studio_partner_task
+        if studio_partner_task.settings(params)!=data['settings']:
+            raise ValueError('Partner settings changed.')
+    if row['tool']=='docking':
+        import studio_ligand
+        if studio_ligand.inputs(params)[0]!=data:
+            raise ValueError('The submitted ligand belongs to another structure.')
+    if row['tool']=='ensemble':
+        from studio_ensemble import plan
+        source,_=plan(q,params)
+        if data['settings']!=params or any(data[k]!=source[k] for k in ('token','revision','digest')):
+            raise ValueError('The original dynamics snapshot has changed.')
     if row['tool']=='dynamics' and preparation(q,data,data['settings'])!=params['previous']:
         raise ValueError('Wrong preparation directory.')
     return row
@@ -239,6 +261,15 @@ def after(q,row,params,out):
     if kind=='prepare':
         path.write_bytes(encoded(review(out,data,row['digest'],row['request'])))
     raw=path.read_bytes()
+    if kind=='ensemble':
+        import studio_ensemble
+        studio_ensemble.verify(raw,out,data)
+    if kind=='partner':
+        import studio_partner_task
+        studio_partner_task.verify(raw,data)
+    if kind=='docking':
+        import studio_ligand
+        studio_ligand.verify(raw,out,data)
     if kind=='inspect' and ('SHA256 '+row['digest']).encode() not in raw:
         raise ValueError('Inspection result does not match the frozen structure.')
     if kind in ('numbering','relax'):

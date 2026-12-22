@@ -41,8 +41,8 @@ def preset(name,**values):
 
 
 def specs():
-    peptide=field('peptide','Peptide','peptide','','Choose one protein chain or * for all standard protein chains. All-chain mode blocks ligands and modifications.',options=[],allowPdb=True)
-    chain=field('chain','PDB chain','text','','Enter * for all supported protein chains or leave blank for the first chain.',optional=True,when={'peptide':'__pdb__'})
+    peptide=field('peptide','Peptide','peptide','','Choose a protein chain, * for a protein complex or @ATP / @ADP for a CHARMM36 nucleotide preset.',options=[],allowPdb=True)
+    chain=field('chain','PDB chain','text','','Leave blank for the first chain. Use * for a protein complex, @ATP for ATP4- or @ADP for ADP3- with all chains and optional nonbonded Mg2+ (CHARMM36).',optional=True,when={'peptide':'__pdb__'})
     platform=[choice('platform','OpenMM platform',['CPU','CUDA'],'CUDA uses the selected GPU. Native restarts require the original device and OpenMM version.'),
               number('threads','CPU threads',1,1,max(1,os.cpu_count() or 1),when={'platform':'CPU'})]
     setup=[
@@ -53,7 +53,7 @@ def specs():
         choice('box','Box shape',['dodecahedron','cube','octahedron']),
         number('cutoff','PME cutoff (nm)',1.0,0.8,1.4),
         number('ewald','PME error tolerance',0.0005,0.00001,0.005),
-        number('iterations','Minimization steps',1800,100,20000,'Amber14, TIP3P, rigid water, H-bond constraints. Tolerance 10 kJ/mol/nm.')]
+        number('iterations','Minimization steps',1800,100,20000,'Amber14 or CHARMM36 for @ATP and @ADP. Rigid water, H-bond constraints. Tolerance 10 kJ/mol/nm.')]
     sources=[choice('source','Starting system',[BUILD,SETUP,EXTEND],'Prepare a PDB or reuse a previous preparation or run.'),
              field('previous','Previous job folder','folder','','Select the job output containing models/ and protocol.json.',
                    when={'source':[SETUP,EXTEND]}),chain,
@@ -89,7 +89,7 @@ def specs():
     return [
         dict(id=MD,title='Dynamics',description='Checkpointed OpenMM runs. Each task uses a separate folder.',
              env='main',resource='gpu',fields=[peptide,*platform,*sources,*settings],presets=presets,pausable=True),
-        dict(id=PREP,title='Protein preparation',description='Repair one protein chain, protonate, solvate and minimize.',
+        dict(id=PREP,title='Protein preparation',description='Prepare a chain or complex, protonate, solvate and minimize.',
              env='main',resource='gpu',fields=[peptide,*platform,chain,*setup],
              presets=[]),
         dict(id=BENCH,title='OpenMM benchmark',description='Measure throughput on the selected computer. Timing samples are excluded from study data.',
@@ -127,8 +127,8 @@ def validate(task_id,params):
         path=Path(p['peptide'])
         if path.suffix.lower()!='.pdb' or not path.is_file():
             raise ValueError('Select a PDB file containing protein coordinates.')
-        if len(p.get('chain','').strip())>1:
-            raise ValueError('Choose one PDB chain, * for an intact protein complex, or leave blank for the first chain.')
+        if len(p.get('chain','').strip())>1 and p['chain'].strip() not in ('@ATP','@ADP'):
+            raise ValueError('Choose a chain, * for a protein complex, @ATP or @ADP for the nucleotide presets, or leave blank for the first chain.')
     if task_id==PREP or p.get('source')==BUILD:
         if p['padding']<p['cutoff']:
             raise ValueError('Water padding must reach at least the PME cutoff.')
@@ -152,8 +152,8 @@ def validate(task_id,params):
         if not (path/'protocol.json').is_file():
             raise ValueError('Select a previous job output containing protocol.json.')
         prev=_json(path/'protocol.json')
-        was_complex=prev.get('parameters',{}).get('chain','').strip()=='*'
-        if 'PDB' in vs and was_complex!=(p['chain'].strip()=='*'):
+        old_scope=prev.get('parameters',{}).get('chain','').strip()
+        if 'PDB' in vs and old_scope!=p['chain'].strip() and {old_scope,p['chain'].strip()}&{'*','@ATP','@ADP'}:
             raise ValueError('Keep the original chain scope. Use * for an intact protein complex.')
         if any(v not in prev['variants'] for v in vs) or ('PDB' in vs and prev.get('pdb_sha256')!=_sha(Path(p['peptide']))):
             raise ValueError('The selected peptide does not match the earlier system.')
@@ -197,15 +197,27 @@ def _prepare(p,out,v,engine):
     folder=out/'models'/v
     random.seed(p['setup_seed'])
     np.random.seed(p['setup_seed'])
-    ff=app.ForceField('amber14-all.xml','amber14/tip3p.xml')
+    special=None
+    if v=='PDB' and p['chain'].strip() in ('@ATP','@ADP'):
+        import studio_cofactor
+        ff=studio_cofactor.forcefield()
+    else:
+        ff=app.ForceField('amber14-all.xml','amber14/tip3p.xml')
+    ions=[]
     if v=='PDB':
         source=Path(p['peptide'])
         _write(folder/'input.pdb',source.read_bytes())
-        fix=PDBFixer(filename=str(folder/'input.pdb'),platform=platform)
         chain=p['chain'].strip()
-        if chain=='*':
+        if chain in ('@ATP','@ADP'):
+            import io
+            special=studio_cofactor.parse((folder/'input.pdb').read_text(encoding='utf8'),chain)
+            fix=PDBFixer(pdbfile=io.StringIO(special['raw']),platform=platform)
+        else:
+            fix=PDBFixer(filename=str(folder/'input.pdb'),platform=platform)
+        if chain in ('*','@ATP','@ADP'):
             import studio_topology
-            studio_topology.prepare_complex((folder/'input.pdb').read_text(encoding='utf8'),fix)
+            ions=studio_topology.prepare_complex(special['raw'] if special else (folder/'input.pdb').read_text(encoding='utf8'),
+                                                  fix,single=bool(special))
         else:
             chains=list(fix.topology.chains())
             chosen=next((c for c in chains if (not chain or c.id==chain) and
@@ -236,6 +248,11 @@ def _prepare(p,out,v,engine):
     with (folder/'protein.pdb').open('w') as f:
         app.PDBFile.writeFile(model.topology,model.positions,f,keepIds=True)
     anchors=[a.index for a in model.topology.atoms() if a.name=='CA']
+    if special:
+        studio_cofactor.attach(model,special,ff,platform)
+    if ions:
+        studio_topology.add_ions(model,ions)
+        print('Retaining',len(ions),'explicit nonbonded ions before solvation',flush=True)
     print('Solvating',v,protein,'protein atoms',flush=True)
     # OpenMM requires every diagonal box dimension to exceed twice the
     # nonbonded cutoff. Allow 10% extra room for barostat fluctuations.
@@ -251,6 +268,10 @@ def _prepare(p,out,v,engine):
                      ionicStrength=p['salt']*u.molar,neutralize=True)
     system=ff.createSystem(model.topology,nonbondedMethod=app.PME,nonbondedCutoff=p['cutoff']*u.nanometer,
                            constraints=app.HBonds,rigidWater=True,ewaldErrorTolerance=p['ewald'])
+    if special:
+        received=studio_cofactor.check(model,system,protein,special)
+    if ions:
+        checked=studio_topology.check_ions(model,system,protein,ions)
     force=mm.CustomExternalForce('0.5*k_hold*periodicdistance(x,y,z,x0,y0,z0)^2')
     force.addGlobalParameter('k_hold',500.)
     for name in ('x0','y0','z0'):
@@ -270,9 +291,13 @@ def _prepare(p,out,v,engine):
     if not np.isfinite(xyz).all() or not math.isfinite(energy):
         raise ValueError('Nonfinite minimization result.')
     audit={}
-    if v=='PDB' and p['chain'].strip()=='*':
+    if v=='PDB' and p['chain'].strip() in ('*','@ATP','@ADP'):
         audit['complex']=studio_topology.complex_audit((folder/'input.pdb').read_text(encoding='utf8'),
-                                                      (folder/'protein.pdb').read_text(),xyz[:protein])
+                                                      (folder/'protein.pdb').read_text(),xyz[:protein],p['chain'].strip())
+        if special:
+            audit['complex']['cofactor']=studio_cofactor.finish(special,received,model,xyz,protein)
+        if ions:
+            audit['complex']['ions']=checked
     np.save(folder/'start_nm.npy',xyz)
     with (folder/'minimized.pdb').open('w') as f:
         app.PDBFile.writeFile(model.topology,xyz*u.nanometer,f,keepIds=True)

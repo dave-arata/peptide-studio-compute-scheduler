@@ -31,10 +31,22 @@ def dimer():
     return '\n'.join(lines+['END','']), entries
 
 
-def prepare(root):
+def with_ions():
+    raw,entries=dimer()
+    records=[]
+    for n,(name,charge,x) in enumerate([('NA','1+',-4.),('CL','1-',8.)],1):
+        serial=len(entries)+1
+        records.append(f'HETATM{serial:5} {name:4} {name:>3} I{n:4}    '
+                       f'{x:8.3f}{1.:8.3f}{4.:8.3f}  1.00  0.00          {name:>2}{charge}')
+        key=json.dumps(['I',n,'',True,0,name,name,'',0],separators=(',',':'))
+        entries.append(dict(serial=serial,position=[x,1.,4.],key=key))
+    return raw.replace('END\n','\n'.join(records)+'\nEND\n'),entries
+
+
+def prepare(root,ions=False):
     """Optional real OpenMM integration check. Never touches the live queue."""
     import studio_dynamics as md
-    raw,entries=dimer()
+    raw,entries=with_ions() if ions else dimer()
     source=root/'dimer.pdb'
     source.write_bytes(raw.encode())
     out=root/'preparation'
@@ -44,14 +56,30 @@ def prepare(root):
     result=top.review(out,dict(settings=dict(chain='*'),atoms=entries),digest,'test')
     info=result['topology']
     print(info['summary'])
-    assert info['ok'] and info['chains']==['A','B'] and info['matched']==len(entries)
+    count=len(entries)-(2 if ions else 0)
+    assert info['ok'] and info['chains']==['A','B'] and info['matched']==count
     assert info['interface']['input_contacts']>0 and info['interface']['retained']>0
     assert info['missing']==info['excluded']==0
-    assert len({j for i,j,k in result['mapping'] if k=='matched'})==len(entries)
+    assert len({j for i,j,k in result['mapping'] if k=='matched'})==count
+    if ions:
+        assert info['retainedIons']==2
+        assert [item['charge_e'] for item in info['interface']['ions']]==[1.,-1.]
+        assert [i for i,j,k in result['mapping'] if k=='retained-ion']==[22,23]
     return result
 
 
 class ComplexTests(unittest.TestCase):
+    def test_require_explicit_monatomic_identity_charge_and_no_links(self):
+        raw,entries=with_ions()
+        top.validate_complex(raw)
+        top.match_map(list(top.atoms(raw)),entries)
+        self.assertEqual([x['name'] for x in top.input_ions(list(top.atoms(raw)))],['NA','CL'])
+        for bad in [raw.replace('NA1+','NA  '),raw.replace('CL1-','CL1+'),raw.replace('NA1+','CA1+'),
+                    raw.replace('CL I   2','CL I   1'),raw.replace('END','CONECT   23   24\nEND'),
+                    raw.replace('  1.00  0.00          NA','  0.50  0.00          NA')]:
+            with self.assertRaises(ValueError):
+                top.validate_complex(bad)
+
     def test_assembly_and_interface(self):
         raw,entries=dimer()
         result,mapping=top.compare(raw,entries,raw,'*')
@@ -108,8 +136,8 @@ class ComplexTests(unittest.TestCase):
 
 
 if __name__=='__main__':
-    if sys.argv[1:]==['--openmm']:
+    if sys.argv[1:] in (['--openmm'],['--ions']):
         with tempfile.TemporaryDirectory() as tmp:
-            prepare(Path(tmp))
+            prepare(Path(tmp),sys.argv[1]=='--ions')
     else:
         unittest.main()

@@ -1,0 +1,19 @@
+# Make only the published control data visible to Git.
+!fixtures/4BJX.pdb
+!fixtures/4LRG.pdb
+!fixtures/4CLB.pdb
+!fixtures/manifest.json
+!results/4BJX-4BJX.json
+!results/4BJX-4LRG.json
+!results/4BJX-4CLB.json
+!results/4LRG-4BJX.json
+!results/4LRG-4LRG.json
+!results/4LRG-4CLB.json
+!results/4CLB-4BJX.json
+!results/4CLB-4LRG.json
+!results/4CLB-4CLB.json
+!results/paired.json
+!results/protocol.json
+!results/paired.csv
+!results/poses.csv
+!results/searches.csv

@@ -131,13 +131,110 @@ def _groups(rows):
     return result
 
 
-def _assembly(raw,rows):
+# Verified OpenMM amber14/tip3p.xml monatomic templates only. No bond,
+# coordination, protonation or oxidation-state inference from geometry.
+# Values are (charge e, mass Da, sigma nm, epsilon kJ/mol).
+ION_TEMPLATES={'NA':(1,22.99,0.2439280690268249,0.3658460312),
+               'CL':(-1,35.45,0.4477656957373345,0.148912744)}
+
+
+def input_ions(rows):
+    """Require a unique one-atom residue and explicit PDB formal charge."""
+    sites=Counter(k[:3] for k,s in rows)
+    found=[]
+    for i,(k,s) in enumerate(rows):
+        if not s.startswith('HETATM') or (k[3] in {'HOH','WAT'} and k[5] in {'O','H','D'}):
+            continue
+        name=k[3]
+        if name not in ION_TEMPLATES:
+            raise ValueError('Unsupported heterogens in intact complex. Only water and explicit nonbonded Na+ or Cl- are supported.')
+        expected='1+' if name=='NA' else '1-'
+        if (k[4:]!=(name,name) or s[78:80]!=expected or s[16]!=' ' or sites[k[:3]]!=1
+                or float(s[54:60])!=1 or not all(map(math.isfinite,_point(s)))):
+            raise ValueError('Check '+name+' at '+k[0]+':'+str(k[1])+k[2]+'. Require a unique site, matching atom and element, '
+                             'full occupancy, no alternate location and explicit '+expected+' charge.')
+        found.append(dict(source=i,serial=int(s[6:11]),chain=k[0],number=k[1],icode=k[2],
+                          name=name,xyz_A=list(_point(s))))
+    return found
+
+
+def add_ions(model,ions):
+    """Append explicit ions after the trajectory protein and before bulk solvent."""
+    from openmm import app, unit as u, Vec3
+    top=app.Topology()
+    positions=[]
+    chain=None
+    for ion in ions:
+        label=ion['chain']
+        if chain is None or label!=chain.id:
+            chain=top.addChain(label)
+        name=ion['name']
+        residue=top.addResidue(name,chain,str(ion['number']),ion['icode'] or ' ')
+        top.addAtom(name,app.Element.getBySymbol(name.title()),residue,formalCharge=ION_TEMPLATES[name][0])
+        positions.append(Vec3(*ion['xyz_A']))
+    model.add(top,positions*u.angstrom)
+
+
+def check_ions(model,system,protein,ions):
+    """Check actual order, coordinates, particle parameters and absence of bonding after solvation."""
+    from openmm import NonbondedForce,unit as u
+    atoms_by_index=list(model.topology.atoms())
+    indexes=set(range(protein,protein+len(ions)))
+    if any(a.index in indexes or b.index in indexes for a,b in model.topology.bonds()):
+        raise ValueError('The ion model does not support bonded interactions.')
+    if any(indexes.intersection(system.getConstraintParameters(i)[:2]) for i in range(system.getNumConstraints())):
+        raise ValueError('Unexpected constraint on an input ion.')
+    forces=[f for f in system.getForces() if isinstance(f,NonbondedForce)]
+    if len(forces)!=1:
+        raise ValueError('Cannot verify nonbonded parameters.')
+    force=forces[0]
+    if any(indexes.intersection(force.getExceptionParameters(i)[:2]) for i in range(force.getNumExceptions())):
+        raise ValueError('Unexpected nonbonded exception on an input ion.')
+    checked=[]
+    positions=model.positions.value_in_unit(u.angstrom)
+    for index,item in enumerate(ions,protein):
+        atom=atoms_by_index[index]
+        res=atom.residue
+        name=item['name']
+        if ((res.chain.id,int(res.id),res.insertionCode.strip(),res.name,atom.name,atom.element.symbol.upper())
+                !=(item['chain'],item['number'],item['icode'],name,name,name)
+                or math.dist(positions[index],item['xyz_A'])>1e-5):
+            raise ValueError('Input ion identity or coordinates changed before minimization.')
+        charge,sigma,epsilon=force.getParticleParameters(index)
+        values=(charge.value_in_unit(u.elementary_charge),system.getParticleMass(index).value_in_unit(u.dalton),
+                sigma.value_in_unit(u.nanometer),epsilon.value_in_unit(u.kilojoule_per_mole))
+        if not all(math.isclose(a,b,rel_tol=1e-7) for a,b in zip(values,ION_TEMPLATES[name])):
+            raise ValueError('The installed ion parameters differ from the verified Amber14 TIP3P template.')
+        checked.append(dict(item,particle=index,charge_e=values[0],mass_Da=values[1],
+                            sigma_nm=values[2],epsilon_kJ_mol=values[3]))
+    return checked
+
+
+def review_ions(info,mapping,raw,model,protein):
+    ions=input_ions(list(atoms(raw)))
+    audit=model['complex'].get('ions',[])
+    if len(audit)!=len(ions):
+        raise ValueError('Missing or unexpected input ions in the prepared system.')
+    for j,(expected,item) in enumerate(zip(ions,audit)):
+        source=expected['source']
+        values=[item[k] for k in ('charge_e','mass_Da','sigma_nm','epsilon_kJ_mol')]
+        if (any(item[k]!=v for k,v in expected.items()) or item['particle']!=protein+j
+                or item['particle']>=model['atoms']
+                or not all(math.isclose(a,b,rel_tol=1e-7) for a,b in zip(values,ION_TEMPLATES[expected['name']]))
+                or mapping[source]!=[source,None,'excluded']):
+            raise ValueError('Input ion map or parameters do not match the submitted complex.')
+        # A system particle is not a protein trajectory index.
+        mapping[source]=[source,None,'retained-ion']
+    if ions:
+        info['summary']+=f' {len(ions)} nonbonded input ions retained in the simulation. Playback covers protein atoms only.'
+        info['retainedIons']=len(ions)
+
+
+def _assembly(raw,rows,single=False):
     groups=_groups(rows)
-    if len(groups)<2 or '' in groups or '*' in groups:
+    if len(groups)<(1 if single else 2) or '' in groups or '*' in groups:
         raise ValueError('Choose at least two protein chains with distinct nonblank IDs for all-chain mode.')
-    if any(s.startswith('HETATM') and (k[3] not in {'HOH','WAT'} or k[5] not in {'O','H','D'})
-           for k,s in rows):
-        raise ValueError('All-chain mode accepts standard protein chains and water only. Resolve ligands, caps, metals or other heterogens separately.')
+    input_ions(rows)
     if sum(s.startswith('MODEL ') for s in raw.splitlines())>1:
         raise ValueError('Choose one coordinate model for preparation.')
     if len({int(s[6:11]) for k,s in rows})!=len(rows):
@@ -170,10 +267,10 @@ def validate_complex(raw):
     _assembly(raw,list(atoms(raw)))
 
 
-def prepare_complex(raw,fix):
+def prepare_complex(raw,fix,single=False):
     """Validate the supplied assembly without canonical replacements or gap grafts."""
     rows=list(atoms(raw))
-    ss=_assembly(raw,rows)
+    ss=_assembly(raw,rows,single=single)
     fix.removeHeterogens(False)
     def site(r):
         return (r.chain.id,int(r.id),r.insertionCode.strip())
@@ -188,12 +285,13 @@ def prepare_complex(raw,fix):
     if fix.missingAtoms or any(set(v)-{'OXT'} for v in fix.missingTerminals.values()):
         raise ValueError('Intact preparation requires complete heavy atoms except terminal OXT.')
     print('Keeping all protein chains',', '.join(_groups(rows)),'and',len(ss),'disulfides.',flush=True)
+    return input_ions(rows)
 
 
-def complex_audit(raw,protein,xyz_nm):
+def complex_audit(raw,protein,xyz_nm,scope='*'):
     """Check the pre-solvation coordinates and record physical changes on minimization."""
     rows=list(atoms(raw))
-    result,_=_compare(raw,rows,protein,'*')
+    result,_=_compare(raw,rows,protein,scope)
     if not result['ok']:
         raise ValueError(' '.join(result['issues']))
     original={k:_point(s) for k,s in rows if s.startswith('ATOM') and k[5] not in ('H','D','T')}
@@ -212,7 +310,8 @@ def compare(source, original, protein, chain):
 
 
 def _compare(source,src,protein,chain):
-    assembly=chain=='*'
+    cofactor=chain in ('@ATP','@ADP')
+    assembly=chain=='*' or cofactor
     dst=list(atoms(protein))
     if not chain:
         chain=next((k[0] for k,s in src if s.startswith('ATOM') and k[4:] == ('CA','C')),None)
@@ -237,8 +336,13 @@ def _compare(source,src,protein,chain):
     links=set()
     if assembly:
         try:
-            links=_assembly(source,src)
-            if links!=_assembly(protein,dst):
+            if cofactor:
+                from studio_cofactor import parse
+                clean=parse(source,chain)['raw']
+                links=_assembly(clean,list(atoms(clean)),single=True)
+            else:
+                links=_assembly(source,src)
+            if links!=_assembly(protein,dst,single=cofactor):
                 errors.append('Disulfides changed between the input and the prepared protein.')
         except ValueError as exc:
             errors.append(str(exc))
@@ -295,7 +399,8 @@ def _compare(source,src,protein,chain):
                 else 'missing' if j is None else 'matched')
         mapping.append([i,j,status])
     mapping.extend([None,j,'added'] for j in range(len(dst)) if j not in matched)
-    drop=Counter((k[0] or 'blank') for k,s in src if not chosen(k,s))
+    drop=Counter((k[0] or 'blank') for k,s in src if not chosen(k,s)
+                 and not (assembly and k[3] in ION_TEMPLATES and not errors))
     removed=sum(drop.values())
     label='Chains '+', '.join(chains) if assembly else 'Chain '+(chain or 'blank')
     notes=f'{label} · {len(residues)} residues · {len(matched)} heavy atoms mapped. '
@@ -303,8 +408,9 @@ def _compare(source,src,protein,chain):
         notes+=f'{len(links)} verified disulfides. ' if not errors else ''
     notes+=f'{len(dst)-len(matched)} added (including {sum(not heavy(k) for k,s in dst)} hydrogens). '
     notes+=f'{sum(not heavy(k) for k,s in mobile)} input hydrogens replaced. '
-    notes+=f'{removed} excluded water atoms.' if assembly and not errors else f'{removed} atoms excluded from other chains or HETATM records.'
-    if removed:
+    if not cofactor:
+        notes+=f'{removed} excluded water atoms.' if assembly and not errors else f'{removed} atoms excluded from other chains or HETATM records.'
+    if removed and not cofactor:
         notes+=' Excluded by chain: '+', '.join(f'{k} ({v})' for k,v in sorted(drop.items()))+'.'
     return dict(ok=not errors,summary=notes,issues=errors,matched=len(matched),
                 chains=list(chains),disulfides=len(links),
@@ -332,11 +438,20 @@ def review(out, manifest, digest, key):
         raise ValueError('Preparation used a different input.')
     info,mapping=compare(original.decode(),manifest['atoms'],(base/'protein.pdb').read_text(),
                          manifest['settings']['chain'])
-    if manifest['settings']['chain']=='*':
-        audit=json.loads((base/'model.json').read_bytes()).get('complex')
+    if manifest['settings']['chain'] in ('*','@ATP','@ADP'):
+        model=json.loads((base/'model.json').read_bytes())
+        audit=model.get('complex')
         if not audit or audit['chains']!=info['chains'] or audit['disulfides']!=info['disulfides']:
             raise ValueError('Missing or inconsistent complex preparation audit.')
         info['interface']=audit
+        if manifest['settings']['chain'] in ('@ATP','@ADP'):
+            import studio_cofactor
+            studio_cofactor.review(original.decode(),model,mapping,info,manifest['settings']['chain'])
+        if audit.get('ions') or any(k[3] in ION_TEMPLATES for k,s in atoms(original.decode())):
+            protein=sum(1 for _ in atoms((base/'protein.pdb').read_text()))
+            if model['nprotein']!=protein:
+                raise ValueError('Inconsistent protein boundary before input ions.')
+            review_ions(info,mapping,original.decode(),model,protein)
         info['summary']+=(f" Interchain residue contacts at 4 Å among common heavy atoms · "
                           f"{audit['input_contacts']} before minimization, {audit['minimized_contacts']} after "
                           f"({audit['retained']} retained, {audit['lost']} lost, {audit['gained']} gained).")

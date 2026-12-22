@@ -18,7 +18,7 @@ import studio_protocols as protocols
 ROOT=Path(__file__).resolve().parent
 HOME=ROOT/'runs/studio-queue'
 PY={'main':ROOT/'.venv/Scripts/python.exe','dock':ROOT/'.dockenv/Scripts/python.exe'}
-MODULES=('studio_designer','studio_dynamics','studio_structure','studio_measurements','studio_visuals','studio_screening','studio_library')
+MODULES=('studio_partner_task','studio_designer','studio_ensemble','studio_dynamics','studio_structure','studio_measurements','studio_visuals','studio_screening','studio_library')
 TERMINAL=('Complete','Failed','Cancelled','Interrupted')
 ACTIVE=('Running','Pausing','Cancelling')
 ROWS="""SELECT j.*,COALESCE(r.target,'local') AS target,COALESCE(r.assigned,'') AS assigned,
@@ -309,7 +309,12 @@ def request(req):
             raise ValueError('Choose a saved task in Task history.')
         cached=sorted(studio_pdb.CACHE.glob('*.pdb'),key=lambda p:p.stat().st_mtime,reverse=True)
         recent.extend(str(p) for p in cached[:10] if str(p) not in recent)
+        if selection and selection['kind']=='dock_vina' and not req.get('adapt') and source.startswith('job:'):
+            import studio_ligand
+            studio_ligand.standalone(sys.modules[__name__],selection)
         result=protocols.catalog_reply(engines,selection,req.get('adapt') is True)
+        import studio_ensemble
+        studio_ensemble.populate(result,sys.modules[__name__])
         return dict(result,recent=recent,devices=devices.list_devices())
     if action=='search':
         return studio_pdb.search(req['query'],req.get('start',0))

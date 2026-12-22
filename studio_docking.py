@@ -73,7 +73,11 @@ def child(args,out):
 def execute(out,pro,tag,variant,seed,rec,lig,custom=False):
     def sha(path):
         return sha256(Path(path).read_bytes()).hexdigest()
+    import studio_flex as flex
     files=dict(engine=VINA,receptor=rec,ligand=lig)
+    moving=flex.staged(out,pro)
+    if moving:
+        files['flex']=moving
     hashes={k:sha(path) for k,path in files.items()}
     if hashes['engine']!=pro['vina_sha256']:
         raise ValueError('The Vina executable differs from the recorded project version.')
@@ -95,6 +99,11 @@ def execute(out,pro,tag,variant,seed,rec,lig,custom=False):
     args=['--receptor','receptor.pdbqt','--ligand','ligand.pdbqt','--cpu','1','--seed',str(seed),
           '--exhaustiveness',str(pro['exhaustiveness']),'--num_modes',str(pro['modes']),
           '--energy_range',str(pro['energy_range']),'--out','building.pdbqt']
+    if moving:
+        shutil.copyfile(moving,work/'flex.pdbqt')
+        if sha(work/'flex.pdbqt')!=pro['flex_sha256']:
+            raise ValueError('Flexible receptor changed during staging.')
+        args.extend(['--flex','flex.pdbqt'])
     for k in ['center','size']:
         for axis,v in zip('xyz',pro[k+'_A']):
             args += ['--'+k+'_'+axis,str(v)]
@@ -105,6 +114,8 @@ def execute(out,pro,tag,variant,seed,rec,lig,custom=False):
         return sum(line.startswith(('ATOM  ','HETATM')) for line in txt.splitlines())
     temp=work/'building.pdbqt'
     n=count((work/'ligand.pdbqt').read_text())
+    if moving:
+        n+=count((work/'flex.pdbqt').read_text())
     blocks=temp.read_text().split('MODEL ')[1:]
     if n<1 or not 1<=len(blocks)<=pro['modes'] or any(
             count(b)!=n or not b.strip().endswith('ENDMDL') for b in blocks):

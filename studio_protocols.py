@@ -2,10 +2,10 @@
 from copy import deepcopy
 FAMILIES={}
 # Explicit registration keeps future project-specific methods out of Add task.
-PUBLIC=('md_dynamics','dock_vina','inspect','design_numbering','design_relax','md_prepare','dock_prep_receptor',
+PUBLIC=('md_dynamics','dock_vina','partner_search','inspect','design_numbering','design_relax','md_prepare','dock_prep_receptor',
         'dock_prep_ligand','library_build','md_benchmark','analysis_contacts',
         'analysis_pocket','analysis_torsion','analysis_extract','analysis_assay',
-        'visual_compare','visual_viewer','visual_movie')
+        'visual_compare','visual_viewer','visual_movie','analysis_replicas')
 def family(engine):
     return engine
 
@@ -32,9 +32,9 @@ def menu(catalog):
                 f.update(label='Peptide or protein',default='',options=[],models=True,
                          help='Select a saved structure, search the Protein Data Bank or open a local PDB file.')
                 if key!='inspect':
-                    f['help']+=' Preparing a new system retains one protein chain and removes ligands. Nonstandard residues may be replaced.'
+                    f['help']+=' Single-chain preparation removes ligands and may replace nonstandard residues. Choose the chain scope before submitting.'
             elif name=='chain' and key in ('md_prepare','md_dynamics'):
-                f['help']='Use * for all supported protein chains. Blank keeps one chain.'
+                f['help']='Blank keeps one chain. Use * for a protein complex. For all chains with one nucleotide and optional nonbonded Mg2+, use @ATP for ATP4- or @ADP for ADP3- (CHARMM36).'
             elif name=='positions':
                 f.update(default='')
             elif name=='source':

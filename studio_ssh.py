@@ -211,6 +211,14 @@ def payload(task):
     typ=task['kind']
     p=task['params'].copy()
     files={'worker.py':HELPERS/'worker.py'}
+    if typ=='partner_search':
+        files.update({'studio_partner.py':ROOT/'studio_partner.py','studio_partner_task.py':ROOT/'studio_partner_task.py',
+                      'input.pdb':Path(p['peptide'])})
+        p['peptide']='input.pdb'
+        return dict(kind=typ,params=p,prepare=True),files
+    if typ=='analysis_replicas':
+        import studio_ensemble
+        return studio_ensemble.worker_payload(files['worker.py'])
     if typ=='design_relax':
         files.update({'studio_designer.py':ROOT/'studio_designer.py','studio_relax.py':ROOT/'studio_relax.py',
                       'input.pdb':Path(p['peptide'])})
@@ -233,7 +241,7 @@ def payload(task):
         files['input.pdb']=src
         p['peptide']='input.pdb'
     if typ!='inspect':
-        for name in ('gpu.py','studio_dynamics.py','studio_topology.py'):
+        for name in ('gpu.py','studio_dynamics.py','studio_topology.py','studio_cofactor.py'):
             files[name]=ROOT/name
         if not prepare:
             previous=source in (md.SETUP,md.EXTEND)
@@ -258,6 +266,10 @@ def payload(task):
 
 def stage(pc,folder,task,out=None):
     request,files=payload(task)
+    if task['kind']=='analysis_replicas':
+        import studio_queue as q
+        import studio_ensemble
+        files.update(studio_ensemble.remote_files(q,task['params'],out))
     if out and task['kind']=='md_dynamics' and (out/'transfers').is_dir():
         # A T4 prefix may have many archived backup pairs. Only stage the latest pair per replica.
         latest=max((out/'transfers').glob('*/handoff.json'))
@@ -299,7 +311,7 @@ def stage(pc,folder,task,out=None):
 
 
 def artifact(out,name):
-    if not re.fullmatch(r'design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
+    if not re.fullmatch(r'replicas\.csv|design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
          r'models/(?:(?:PDB)/)?[A-Za-z0-9_-]+\.(?:xml|pdb|json|npy)|'
          r'runs/(?:PDB)_\d+/(?:part_\d+\.npz|state_\d+\.(?:xml\.gz|chk)|imported\.json|arrival\.json)',name):
         raise ValueError('Unexpected worker output '+name)
@@ -433,7 +445,7 @@ def run(out,action):
     task=json.loads((out/'task.json').read_bytes())
     if task.get('target',device['id'])!=device['id']:
         raise ValueError('The saved job targets a different SSH node.')
-    if task['kind'] not in ('inspect','design_relax','md_dynamics','md_prepare','md_benchmark'):
+    if task['kind'] not in ('inspect','design_relax','analysis_replicas','partner_search','md_dynamics','md_prepare','md_benchmark'):
         raise ValueError('Unsupported remote job.')
     if task['kind'].startswith('md_') and 'device' in task:
         lane='gpu' if task['params'].get('platform','CUDA')=='CUDA' else 'cpu'

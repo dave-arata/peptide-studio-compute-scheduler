@@ -1,0 +1,38 @@
+{
+  "input_manifest_sha256": "1363f78ffedc7f234530860c249f2ddbc0fc595d62adac1b199bb6e21b892816",
+  "paired_receptor": "4LRG",
+  "paired_residue": "A:146",
+  "raw_sha256": {
+    "4BJX-4BJX.json": "d147f304a3c53742be88a5e8c55be61a5bb268951bd6ba9050c49ea767324915",
+    "4BJX-4CLB.json": "826e90467ac2af8b34338dae5cf03839c5f5e39e05520969013c0e41e2ca0b0f",
+    "4BJX-4LRG.json": "44c24ce31b0d5b028c66d847f7b374dfabb71d7be4a76fa91b79c48f53dfe26f",
+    "4CLB-4BJX.json": "4990161f5b880b0759a6d249911a9cdba6a6e11371fdf39d1c4509d11ea48fca",
+    "4CLB-4CLB.json": "76196fea6a97a2321c0463c743579bde39d20d8262bb0b603bc85daaedfc6372",
+    "4CLB-4LRG.json": "616ef2afce47c79c8ffed9a70b1624e7f38806a46be9a43099c7fb166cf6a848",
+    "4LRG-4BJX.json": "e282a081037726162deceeadc88db98db1c1e8376ee9a082e3b1abd278652949",
+    "4LRG-4CLB.json": "2a2a2cb4ec9aed1e6ffa90d462f084f2767a757919990a6d37aff29b496c8719",
+    "4LRG-4LRG.json": "1bc0b7ac785d88a7b6c6aa479543553214a36c6000bbe2773dc428d23afe0a20",
+    "paired.json": "74549b1dedc3738f6eb77428f909186d67068bd456b3e54bd4143d7735d3e730"
+  },
+  "settings": {
+    "chains": [
+      "A"
+    ],
+    "energy_range": 4,
+    "exhaustiveness": 2,
+    "geometry": "generate",
+    "modes": 9,
+    "reference": false,
+    "seeds": [
+      127,
+      811
+    ],
+    "size": [
+      26,
+      26,
+      26
+    ]
+  },
+  "threshold_A": 2.0,
+  "top_n": 5
+}

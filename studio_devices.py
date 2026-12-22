@@ -14,7 +14,7 @@ import studio_queue as q
 
 SSH_PY=q.PY['main']
 MD=('md_dynamics','md_prepare','md_benchmark')
-REMOTE=(*MD,'inspect','design_relax')
+REMOTE=(*MD,'inspect','design_relax','analysis_replicas','partner_search')
 REGISTRY='devices-v1'
 POOL=ThreadPoolExecutor(max_workers=5,thread_name_prefix='device')
 calls={}

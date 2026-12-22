@@ -48,6 +48,42 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
+### Designer 0.9 docking and preparation
+
+Use **Protein partner docking** to submit a rigid-body search for a multichain PDB. Choose fixed and moving chain groups, the search method, samples, seed and optional upper distance restraints. The worker requires NumPy and SciPy. Release held tasks in Scheduler. Pausing and resuming repeats the seeded search. [Fab recovery test and limitations](PARTNER_BENCHMARK.md)
+
+Small-molecule docking supports paired rigid and flexible receptor files. In Designer select up to four eligible side chains and review the resulting pose-specific coordinates. The [experimental panel](benchmarks/README.md) includes all 20 CPU searches, input provenance, scripts and observed failures. Scores alone did not reliably recover the experimental pose.
+
+The all-chain CHARMM36 path accepts one ATP⁴⁻ or ADP³⁻ with optional nonbonded Mg²⁺. Use @ATP or @ADP. Review the minimized coordination shell before starting dynamics. The synthetic ADP software fixture derives from the ATP fragment below by removing its terminal phosphate. It is not an experimental ADP structure.
+
+### Designer 0.8 docking
+
+Use `.\setup.ps1 -Docking` and install the Vina executable as described above. Open **Docking** in the matching Designer build, choose a small molecule, define the box and review which protein chains to retain. The **Dock** tab queues one held `dock_vina` job per selected ligand. Release a job in Scheduler to start local CPU preparation and a search for each seed. The public integration uses local CPU search. GPU dynamics and cloud compute are separate.
+
+The task records the project revision and inputs. Meeko prepares a rigid protein receptor without input hydrogens or heterogens. Check the exclusions before interpreting a pose. The output includes `chain.pdb`, `target.pdbqt`, the prepared ligand under `ready/`, `protocol.json`, `all_modes.csv`, `top_ranked.csv` and `poses.sdf`. Return to the same structural revision in Designer and open **Poses** to inspect the results. A reference comparison requires 3D coordinates already in the receptor frame. RMSD uses corresponding heavy atoms without fitting or symmetry correction. A Vina search score alone cannot establish affinity.
+
+Run `.\.venv\Scripts\python.exe test_ligand.py` for offline checks. To exercise Vina as well, run `.\.venv\Scripts\python.exe test_ligand.py --vina ..\designer\examples\1L2Y.pdb` with the path adjusted to your Designer files. This creates a temporary queue, uses the included synthetic ethanol test record and checks result integrity. It tests the software without measuring predictive accuracy.
+
+### Designer 0.7 analysis
+
+After a completed Designer dynamics run, choose **Analyze replicas** in playback to select measured sites, fit sites and optional contact partners. Release the held job from Scheduler. **View comparison** returns the linked result to the original trajectory. The standalone **Add task → Analysis → Replica comparison** form also accepts site lists such as `A:12,B:17A` and writes files directly into the new task folder.
+
+This CPU task reads sampled production frames and checks the parent system, atom map and times. For an SSH target, the worker receives the mapped reference, analysis recipe and required trajectory blocks. Each block carries a checksum. For more than 20,000 transferred blocks choose a shorter interval or run locally. Each comparison is limited to 70,000 residue-by-replica rows including time blocks.
+
+`replicas.csv` contains per-site Cα RMSF in Å and optional heavy-atom contact frequency. Each site counts once per frame if any atom falls within the inclusive cutoff of any partner. No periodic wrapping is applied. Results include the per-replica values, contiguous blocks and between-replica sample SD. `design-result.json` records the settings and input fingerprint. Adjacent frames can be correlated. Block variability alone cannot establish convergence.
+
+New analyses also record within-run effective sample size, classical split R̂, half-to-half drift and periodic image warnings. A diagnostic sample is the aligned Cα displacement from the input or the contact indicator. Large traces are uniformly subsampled for these extra measurements and clustering, with a target of at most 8,192 frames per run and two million residue observations in total. RMSF and occupancy still use the full requested sample. Choose 1–12 clusters for aligned Cα k-means, or 0 to disable clustering. Designer can reopen representatives and export the frame assignments.
+
+In Designer, **Compare jobs** checks author positions, fit and partner masks, production clocks, block count, cutoff, engine and simulation settings against a second job. Each analysis stays attached to its own input and its own trajectory. A new matching task is held until released. The exported comparison includes the component replica values, means, sample SD and signed differences. Short test trajectories demonstrate the workflow only.
+
+### Protein assemblies and the ATP preset
+
+Enter `*` in **PDB chain** to keep the supported protein complex. This mode accepts explicitly charged, unlinked, fully occupied NA and CL HETATM sites with matching atom, residue and element names. Check the report for the retained system particles and Amber14 TIP3P nonbonded parameters. These ions are outside the protein trajectory.
+
+Enter `@ATP` to choose the CHARMM36 ATP⁴⁻ preset for a named protein chain or assembly. This fixes the ligand charge independently of the protein pH. It accepts one complete 31-heavy-atom ATP, water and optionally one fully occupied Mg²⁺ with resolved oxygen neighbors. It rejects unexpected heterogens, alternate ligand sites, incompatible connectivity and uncertain charge assignments. It checks the [ATP component graph](https://www.rcsb.org/ligand/ATP), ribose stereochemistry, CHARMM36 template and system particle charges, bonded terms and ligand mapping. Coordination is modeled nonbondedly. First-shell water oxygens are retained and the audit compares Mg–O distances before and after minimization. Check this review before releasing dynamics. Playback covers the protein only.
+
+The software test fixture `atp-fragment.pdb` uses residues 131–134 and 143–147 from [PDB 1HCK](https://www.rcsb.org/structure/1HCK), two artificial termini pairs, a relabeled second fragment, GLN 131 alternate A, ATP, one water and a modeled fully occupied Mg²⁺. It tests parameterization and mapping on this fragment. It cannot validate binding energetics, other ligand states or other metals. Run `python test_cofactor.py --openmm` with the full engine installation to prepare and minimize it on one CPU thread.
+
 ### Moving a calculation
 
 In Designer, select a queued job and choose a compatible computer. **Automatic** uses enabled, available computers. Inspection, side-chain minimization, protein preparation and dynamics support SSH. ANARCII stays local. For a running or paused calculation, transfer requires a supported Dynamics source and portable checkpoints. Native-only extensions stay tied to the original device.
@@ -56,7 +92,7 @@ A transfer pauses at a committed block and verifies local model files, frame tim
 
 **Fastest** uses measured throughput on comparable CUDA jobs. It requires two observations, discounts old samples, waits two minutes before moving and looks for a 20% gain. It avoids transfers during the final 5% of a run. Without measurements, the first available compatible device can start work. The scheduler continues to check availability in the background.
 
-Run `python -m unittest discover` from this folder with the Scheduler environment. Tests use temporary queues and synthetic inputs. Run `python test_complex.py --openmm` and `python test_transfer.py --openmm` in the full environment for short CPU checks of the multichain preparation and checkpoint restart.
+Run `python -m unittest discover` from this folder with the Scheduler environment. Tests use temporary queues and synthetic inputs. Run `python test_complex.py --openmm`, `python test_complex.py --ions` and `python test_transfer.py --openmm` in the full environment for short CPU checks of the multichain preparation and checkpoint restart.
 
 ## Scheduling and privacy
 
@@ -64,7 +100,7 @@ Queue state, device settings, recent paths and run artifacts are local to this i
 
 Optional SSH support is experimental. Add only computers you administer. The remote end needs Windows or Linux, a compatible NVIDIA driver, Python 3.11 with venv and pip, SSH/SFTP, and sufficient disk space. Check the server's ED25519 SHA256 fingerprint independently. Supply a path to an ED25519 identity file on your computer. This version has no password or key passphrase prompt.
 
-**Adding a device writes to its home directory.** Setup uses a PeptideStudio folder, creates a Python environment and installs OpenMM and CUDA packages. Preparation may install PDBFixer, MDTraj and SciPy. Remote inspection and dynamics tasks transfer scripts and input data to the selected computer. Other tasks run locally. Newly added devices participate in automatic placement by default. Choose an explicit local target for private inputs. Idle-only operation is optional per device. Removing a device from settings leaves its remote files in place.
+**Adding a device writes to its home directory.** Setup uses a PeptideStudio folder, creates a Python environment and installs OpenMM and CUDA packages. Preparation may install PDBFixer, MDTraj and SciPy. Remote inspection, side-chain minimization, preparation, dynamics and replica comparison tasks transfer scripts and input data to the selected computer. Other tasks run locally. Newly added devices participate in automatic placement by default. Choose an explicit local target for private inputs. Idle-only operation is optional per device. Removing a device from settings leaves its remote files in place.
 
 The public build includes no preconfigured remote machines, Google account integration, cloud sessions or research history. SSH, CUDA and docking depend on your hardware and external installations and are outside the local smoke test.
 

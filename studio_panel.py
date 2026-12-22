@@ -133,7 +133,8 @@ def _job(q,c,r,linked,choices):
                canFastest=r['device']=='gpu' and fleet.movable(r['kind'],p),
                fastest=bool(settings['fastest']),pendingTarget=settings['pending'],
                targets=targets,canMove=len(targets)>1 and not settings['pending'],
-               playable=tool=='dynamics' and r['state']=='Complete')
+               analysisSource=p.get('parent') if tool=='ensemble' else None,
+               playable=tool in ('dynamics','ensemble') and r['state']=='Complete')
     return job,when
 
 
@@ -285,6 +286,12 @@ def request(q,operation,req):
         raise ValueError('Invalid Scheduler request.')
     if operation=='queue':
         return read_queue(q)
+    if operation=='partner':
+        import studio_partner_task
+        return studio_partner_task.request(q,req)
+    if operation=='docking':
+        import studio_ligand
+        return studio_ligand.request(q,req)
     if operation=='request':
         return _request(q,req)
     if operation=='open':
@@ -312,6 +319,9 @@ def request(q,operation,req):
         return dict(message='Task updated.')
     if operation=='move':
         return fleet.move(q,key,req.get('target'),req.get('fastest',False))
+    if operation=='ensemble':
+        import studio_ensemble
+        return studio_ensemble.request(q,req)
     if operation=='playback':
         import studio_playback
         return studio_playback.request(q,req)
