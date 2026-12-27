@@ -48,6 +48,14 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
+### Designer 0.12 and Investigator 0.2
+
+**Antibody workbench** reuses the versioned variant batch protocol. Designer sends only the chosen substitutions against a frozen parent. A held CPU job can run locally or on a compatible SSH worker. Review completed contact changes in Batch variant design on the same parent revision. Numbering continues to use the local ANARCII installation. Contact counts provide a geometry check for one substitution at a time.
+
+**MRI display intensity profile** is a CPU task. Investigator submits a held, local task bound to the dimensions and SHA-256 of a bundled display volume. Release the task here and refresh the profile in Investigator. The task also accepts an uncompressed unsigned 8-bit .bin file up to 64 MiB and its X, Y and Z dimensions. Use de-identified data approved for the selected device. Choosing an SSH target sends the input to that machine.
+
+The worker saves a 256-bin histogram, a CSV of display values and counts, and a summary. The mean, median and nearest-rank 95th percentile include zero padding. Investigator also derives the median above zero from the histogram. These measurements describe the rescaled display data. They cannot quantify tumor burden or scanner signal. Run the volume tests with Python's unittest module and test_volume from the Scheduler source folder to check local readback and a packaged worker in isolation.
+
 ### Designer 0.11 variant batches and docking controls
 
 **Variant contact comparison** takes a frozen parent PDB and a matching **batch.json** prepared by Designer. Start from **Tools → Batch variant design** in Designer, choose the sites and replacements and release the held task here. The standalone task also accepts these two matching input files for repeat runs. Each task compares 1–384 separate single substitutions. The worker runs on local or compatible SSH CPUs. It does not request a GPU. Run `python test_variants.py` for input, result and transport checks.
