@@ -23,7 +23,17 @@ The minimal setup installs the queue, structure inspector and NumPy for surface-
 
 Run `.\install.ps1 -Open` to add Desktop and Start menu shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
 
-## Evaluate predictions with Designer 0.18.0
+## Two-stage CPU check with Designer 0.19.0
+
+Open **Research Campaigns** with an empty plan and choose **CPU check**, or import the [portable example](examples/cpu-validation.pscampaign). Both stages use this computer by default. To test an SSH device, enable it as a destination, change each stage through **Edit task** and review the resulting plan. Import and preview do not dispatch work.
+
+The first stage runs the full fixed panel. The second runs the short installation check only after the first report passes verification. Check that each completed stage links to its original task and report. A short installation check can complete without any usable structure pairs. Use the full panel for comparisons.
+
+A separate physical SSH trial returned both reports under their original task IDs. The full repeat returned nine pairs in five groups, with no first choice within 2 Å by either method. [Inspect the repeat](https://github.com/dave-arata/peptide-studio-designer/blob/main/cpu-study/remote-comparison.json). The exercise tested normal delivery. Disconnect recovery requires a separate check.
+
+Run `python -m unittest test_validation_plan` for the isolated preview and target-permission checks. Use `python test_evaluation.py --timed` to exercise a disposable local worker and the SSH package locally. These checks use no live queue.
+
+## Evaluate predictions with Designer 0.18.0 or later
 
 In **Add task → Analysis**, choose a validation task. Both protocols use fixed, public structural data. They also work as campaign stages. Their settings stay separate from the current molecule. Open **Tools → Evaluate predictions** in Designer to view the bundled studies, start another run and select a completed report from this queue.
 
