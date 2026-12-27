@@ -74,7 +74,10 @@ def set_target(c,key,target):
 
 def move(q,key,target,fastest=False):
     import studio_panel
+    import studio_campaigns
     with q.db(True) as c:
+        if studio_campaigns.owned(c,key):
+            raise ValueError('The campaign fixes this destination. Duplicate the plan to choose another worker.')
         r=c.execute(q.ROWS+'WHERE j.id=?',(key,)).fetchone()
         if not r or target not in targets(r,studio_panel.sources(q,c)):
             raise ValueError('Choose an eligible destination. Running jobs need portable dynamics checkpoints.')

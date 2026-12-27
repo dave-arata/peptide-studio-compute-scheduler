@@ -13,6 +13,7 @@ import time
 import uuid
 
 import studio_pdb
+import studio_campaigns
 import studio_protocols as protocols
 
 ROOT=Path(__file__).resolve().parent
@@ -128,6 +129,7 @@ def db(write=False):
         studio_link.install(con)
         import studio_fleet
         studio_fleet.install(con)
+        studio_campaigns.install(con)
         con.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
         yield con
         con.commit()
@@ -160,9 +162,11 @@ def view():
     with db() as c:
         rows=c.execute(ROWS+'ORDER BY j.seq').fetchall()
         frozen={r[0] for r in c.execute('SELECT id FROM designer_links')}
+        planned={r[0] for r in c.execute('SELECT task FROM plan_stages WHERE task IS NOT NULL')}
         config=devices.registry(c)
         monitor=False
         paused=setting(c,'pause')=='1'
+        monitor=monitor or (not paused and studio_campaigns.active(c))
         heart=float(setting(c,'heartbeat') or 0)
     now=time.time()
     running={(r['assigned'] or r['target'],r['device']) for r in rows if r['state'] in ACTIVE}
@@ -171,7 +175,7 @@ def view():
     items=[]
     engines=catalog()
     for r in rows:
-        row=dict(r,designer=r['id'] in frozen)
+        row=dict(r,designer=r['id'] in frozen,planned=r['id'] in planned)
         row['taskType']=protocols.family(row['kind'])
         row['title']=engines.get(row['taskType'],{}).get('title',row['title'])
         row['caption']=devices.label(row,config)
@@ -205,7 +209,7 @@ def wake():
                  stdin=sp.DEVNULL,stdout=log,stderr=log,creationflags=sp.CREATE_NO_WINDOW)
 
 
-def submit(req, *, designer=None):
+def submit(req, *, designer=None, campaign=None):
     import studio_link
     import studio_devices as devices
     engines=catalog()
@@ -230,6 +234,8 @@ def submit(req, *, designer=None):
                 return {'id':existing['id']}
         seq=c.execute('SELECT COALESCE(MAX(seq),0)+1 FROM jobs').fetchone()[0]
         if req.get('edit'):
+            if studio_campaigns.owned(c,req['edit']):
+                raise ValueError('This campaign stage is frozen. Duplicate the plan to change settings.')
             if studio_link.one(c,req['edit']):
                 raise ValueError('Designer snapshots are frozen. Change settings in Designer or duplicate as a standalone task.')
             old=c.execute('SELECT * FROM jobs WHERE id=?',(req['edit'],)).fetchone()
@@ -244,10 +250,12 @@ def submit(req, *, designer=None):
         studio_fleet.set_policy(c,key,spec['id'],p,target,req.get('fastest',False))
         if designer is not None:
             studio_link.link(c,key,designer,p)
+        if campaign is not None:
+            studio_campaigns.attach(c,key,campaign)
         if p.get('peptide') and p.get('peptide') not in ('Prepared receptor file','Receptor folder'):
             recent=json.loads(setting(c,'recent') or '[]')
             put(c,'recent',json.dumps(([p['peptide']]+[x for x in recent if x!=p['peptide']])[:12]))
-    if state=='Queued':
+    if state=='Queued' and campaign is None:
         try:
             wake()
         except OSError as exc:
@@ -264,6 +272,10 @@ def change(action,key,confirm=False):
             if not r:
                 raise ValueError('Select a task.')
             state=r['state']
+            if action=='release':
+                reason=studio_campaigns.blocked(c,key)
+                if reason:
+                    raise ValueError(reason)
             if action=='hold' and state=='Queued':
                 setstate(c,key,'Held','Release to queue this task.')
             elif action=='release' and state in ('Held','Paused'):
@@ -293,6 +305,8 @@ def request(req):
     action=req['action']
     if action.startswith(('device',)):
         return devices.request(req)
+    if action=='plans':
+        return studio_campaigns.request(sys.modules[__name__],req)
     if action=='catalog':
         engines=catalog()
         selection=None
@@ -317,7 +331,9 @@ def request(req):
         studio_ensemble.populate(result,sys.modules[__name__])
         return dict(result,recent=recent,devices=devices.list_devices())
     if action=='search':
-        return studio_pdb.search(req['query'],req.get('start',0))
+        return studio_pdb.search(req.get('query',''),req.get('start',0),req.get('filters'))
+    if action=='structurePreview':
+        return studio_pdb.preview(req['code'])
     if action=='fetch':
         return dict(path=studio_pdb.download(req['code']))
     if action=='import':

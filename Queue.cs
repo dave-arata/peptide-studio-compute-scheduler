@@ -41,9 +41,10 @@ public class WorkItem {
     public string Index {get;set;}
     public bool Movable {get{return state=="Held"||state=="Queued"||state=="Paused";}}
     public bool designer {get;set;}
-    public bool Editable {get{return !designer&&(state=="Held"||state=="Queued")&&!Directory.Exists(folder);}}
+    public bool planned {get;set;}
+    public bool Editable {get{return !planned&&!designer&&(state=="Held"||state=="Queued")&&!Directory.Exists(folder);}}
     public string Tone {get{return Scheduler.ColorOf(state);}}
-    public string Subtitle {get{return name==title?stamp:title;}}
+    public string Subtitle {get{return (planned?"Campaign · ":"")+(name==title?stamp:title);}}
     public string DeviceCaption {get{return caption??(device=="gpu"?"Local GPU":"Local CPU");}}
     public string StatusText {get{return idle!=0&&(state=="Running"||state=="Queued")?"Waiting for idle":state;}}
     public string Percent {get{return pct==0&&state=="Running"?"Working":pct.ToString("0.#")+"%";}}
@@ -88,6 +89,11 @@ public class Field {
     public Dictionary<string,object> when {get;set;}
 }
 public class Hit {
+    public string chains {get;set;}
+    public string organisms {get;set;}
+    public string components {get;set;}
+    public string reason {get;set;}
+    public bool bundled {get;set;}
     public string code {get;set;}
     public string title {get;set;}
     public string detail {get;set;}
@@ -95,6 +101,9 @@ public class Hit {
     public override string ToString(){return code+" "+title;}
 }
 public class Reply {
+    public double[][] points {get;set;}
+    public string[] legend {get;set;}
+    public CampaignRun[] runs {get;set;}
     public DeviceInfo[] devices {get;set;}
     public string email {get;set;}
     public string message {get;set;}
@@ -126,7 +135,7 @@ public partial class Scheduler {
     DateTime lastRecovery;
 
     static Reply Call(object data) {
-        var json=new JavaScriptSerializer();
+        var json=new JavaScriptSerializer{MaxJsonLength=32*1024*1024};
         string payload=Convert.ToBase64String(Encoding.UTF8.GetBytes(json.Serialize(data)));
         var info=new ProcessStartInfo(Python,"-X utf8 -u -B studio_queue.py"){
             WorkingDirectory=Root,UseShellExecute=false,CreateNoWindow=true,
@@ -151,11 +160,11 @@ public partial class Scheduler {
         queueTab.Checked+=delegate{Page();};
         showDone.Click+=delegate{PaintQueue();};
         workList.SelectionChanged+=delegate{QueueButtons();};
-        workList.MouseDoubleClick+=delegate{var w=Picked();if(w!=null)NewTask(w,w.Editable);};
+        workList.MouseDoubleClick+=delegate{OpenQueueItem(true);};
         Btn("AddTask").Click+=delegate{NewTask(null,false);};
         Btn("NewTask").Click+=delegate{NewTask(null,false);};
         Btn("QCopy").Click+=delegate{NewTask(Picked(),false);};
-        Btn("QEdit").Click+=delegate{NewTask(Picked(),true);};
+        Btn("QEdit").Click+=delegate{OpenQueueItem(false);};
         Btn("QFolder").Click+=delegate{if(Picked()!=null)Open(Picked().folder);};
         Btn("QLog").Click+=delegate{if(Picked()!=null)Open(Picked().log);};
         Btn("QUp").Click+=delegate{UpdateQueue("up");};
@@ -172,6 +181,15 @@ public partial class Scheduler {
 
     WorkItem Picked(){return workList.SelectedItem as WorkItem;}
 
+    void OpenQueueItem(bool duplicateReadOnly){
+        var item=Picked();
+        if(item==null)return;
+        if(item.planned){
+            campaignTask=item.id;
+            campaignTab.IsChecked=true;
+        }else if(item.Editable||duplicateReadOnly)NewTask(item,item.Editable);
+    }
+
     void QueueButtons(){
         var w=Picked();
         Get<Border>("QueueActions").Visibility=w==null?Visibility.Collapsed:Visibility.Visible;
@@ -187,7 +205,9 @@ public partial class Scheduler {
         Btn("QUp").IsEnabled=!submitting&&i>0;
         Btn("QDown").IsEnabled=!submitting&&i>=0&&i+1<ordered.Count;
         Btn("QCopy").IsEnabled=!submitting;
-        Btn("QEdit").IsEnabled=!submitting&&w.Editable;
+        Btn("QEdit").IsEnabled=!submitting&&(w.Editable||w.planned);
+        Btn("QEdit").Content=w.planned?"Campaign":"Edit";
+        Btn("QEdit").ToolTip=w.planned?"View the stage in its campaign. Duplicate the plan in Designer to change its settings.":"Edit this queued task.";
         Btn("QCancel").IsEnabled=!submitting&&!w.finished&&w.state!="Cancelling";
         Btn("QHold").IsEnabled=!submitting&&(w.Movable||(w.state=="Running"&&w.pausable!=0));
         Btn("QHold").Content=w.state=="Held"?"Release":w.state=="Paused"?"Resume":w.state=="Running"?"Pause":"Hold";
@@ -208,7 +228,7 @@ public partial class Scheduler {
         Text("QueueState",q.status+"    ·    "+q.items.Count(x=>!x.finished&&!x.Movable)+" active    ·    "+q.waiting+" waiting    ·    "+
              q.items.Count(x=>x.state=="Held"||x.state=="Paused")+" on hold    ·    "+q.items.Count(x=>x.finished)+" finished");
         var rows=q.items.Where(x=>!x.finished||showDone.IsChecked==true).OrderBy(x=>x.finished?2:x.Movable?1:0).ThenBy(x=>x.finished?-x.updated:0).ToArray();
-        string key=String.Join(",",rows.Select(x=>x.id+x.state+x.message+x.updated+x.pct+x.DeviceCaption+x.idle));
+        string key=String.Join(",",rows.Select(x=>x.id+x.state+x.message+x.updated+x.pct+x.DeviceCaption+x.idle+x.planned));
         if(key!=queueKey||wantedId!=""){
             string pick=wantedId!=""?wantedId:Picked()==null?"":Picked().id;
             int index=0;foreach(var w in rows)w.Index=w.Movable?(++index).ToString():"·";

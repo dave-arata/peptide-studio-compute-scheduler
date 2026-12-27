@@ -509,46 +509,223 @@ public partial class Scheduler {
         public string PathChosen;
         TextBox query=Input("Protein name, gene or PDB ID","");
         ListBox results=new ListBox{BorderBrush=Hairline,BorderThickness=new Thickness(1)};
-        TextBlock status=TextLine("Search by protein name, gene or PDB ID.",12,Quiet);
-        Button search=ActionButton("Search",true);
+        TextBlock status=TextLine("Discover structures in the teaching collection.",12,Quiet);
+        Button search=ActionButton("Search",true),online=ActionButton("Search RCSB");
         Button previous=ActionButton("Previous"),next=ActionButton("Next"),choose=ActionButton("Use structure",true);
-        string term="";
-        int start,total;
-        bool working;
+        Button load=ActionButton("Load preview"),left=ActionButton("Turn left"),right=ActionButton("Turn right");
+        ComboBox source=Choice("Molecule source"),family=Choice("Molecule type"),method=Choice("Method"),
+            chains=Choice("Polymer chains"),resolution=Choice("Resolution"),sort=Choice("Sort by");
+        StackPanel details=new StackPanel{Margin=new Thickness(14,0,8,10)};
+        ScrollViewer scroll;
+        TextBlock caption=TextLine("",12,Quiet);
+        Image image=new Image{Stretch=Stretch.Uniform,MaxHeight=222};
+        UIElement familyField;
+        WrapPanel controls=new WrapPanel();
+        StackPanel header=new StackPanel();
+        Reply trace;
+        int start,total,requestId,previewId;
+        bool working,resetting;
+        double angle;
+        bool Suggested{get{return source.SelectedIndex==0;}}
+        static readonly Brush[] colors={Green,ColorBrush(168,79,36),ColorBrush(90,93,162),
+            ColorBrush(44,101,141),ColorBrush(142,60,101),ColorBrush(113,115,34)};
+        static void Options(ComboBox field,params string[] options){
+            foreach(var value in options)field.Items.Add(value);
+            field.SelectedIndex=0;
+        }
+        static StackPanel Control(string label,ComboBox field){
+            var group=new StackPanel{Margin=new Thickness(0,0,6,0)};
+            var title=TextLine(label,12,Quiet,true);
+            title.Margin=new Thickness(0,0,0,5);
+            group.Children.Add(title);
+            group.Children.Add(field);
+            return group;
+        }
         public ProteinBrowser(Scheduler app,Window owner,bool proof){
-            dialog=app.Dialog(owner,"Browse Peptide Database",775,700,proof);
+            dialog=app.Dialog(owner,"Browse Peptide Database",958,777,proof);
             var frame=new DockPanel{Background=Brushes.White};dialog.Content=frame;
-            var top=new DockPanel();Docked(top,TextLine("RCSB PROTEIN DATA BANK",11,Accent,true),Dock.Right);
+            var top=new DockPanel();Docked(top,TextLine("PROTEIN DATA BANK",11,Accent,true),Dock.Right);
             top.Children.Add(TextLine("Browse Peptide Database",21,Brushes.White,true));
-            Docked(frame,Pane(top,Dark,23,14),Dock.Top);
-            var header=new StackPanel();
+            Docked(frame,Pane(top,Dark,20,12),Dock.Top);
+            Options(source,"Suggested molecules","RCSB archive · online");
+            Options(family,"All types","Peptide","Protein","Antibody","Kinase");
+            Options(method,"All methods","X-ray","Solution NMR","Electron microscopy");
+            Options(chains,"Any count","One","Two or more");
+            Options(resolution,"Any","≤ 1.5 Å","≤ 2 Å","≤ 2.5 Å","≤ 3 Å","≤ 4 Å");
+            Options(sort,"Default order","Resolution ↑");
+            query.MaxLength=150;
             var head=new DockPanel();
-            search.Margin=new Thickness(8,0,0,0);Docked(head,search,Dock.Right);head.Children.Add(query);
+            source.Margin=new Thickness(0,0,8,0);Docked(head,source,Dock.Left);
+            search.Margin=online.Margin=new Thickness(8,0,0,0);
+            Docked(head,online,Dock.Right);Docked(head,search,Dock.Right);head.Children.Add(query);
             header.Children.Add(TextLine("Protein name, gene or PDB ID",13,BodyInk,true));
-            head.Margin=new Thickness(0,7,0,8);header.Children.Add(head);header.Children.Add(status);
-            Docked(frame,Pane(header,Brushes.White,23,14),Dock.Top);
+            head.Margin=new Thickness(0,4,0,9);header.Children.Add(head);
+            var filters=new Grid();
+            for(int k=0;k<5;k++)filters.ColumnDefinitions.Add(new ColumnDefinition());
+            filters.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
+            var reset=ActionButton("Reset");
+            reset.VerticalAlignment=VerticalAlignment.Bottom;
+            familyField=Control("Molecule",family);
+            foreach(var elem in new UIElement[]{familyField,Control("Method",method),Control("Polymer chains",chains),
+                Control("Resolution",resolution),Control("Sort by",sort),reset}){
+                Grid.SetColumn(elem,filters.Children.Count);filters.Children.Add(elem);
+            }
+            header.Children.Add(filters);status.Margin=new Thickness(0,8,0,0);header.Children.Add(status);
+            Docked(frame,Pane(header,Brushes.White,20,11),Dock.Top);
             var actions=new DockPanel();
             var close=ActionButton("Cancel");close.IsCancel=true;close.Margin=new Thickness(0,0,9,0);
             Docked(actions,choose,Dock.Right);Docked(actions,close,Dock.Right);
             previous.Margin=new Thickness(0,0,8,0);
             Docked(actions,previous,Dock.Left);Docked(actions,next,Dock.Left);
             actions.Children.Add(new Border());
-            Docked(frame,Pane(actions,Soft,23,13),Dock.Bottom);
-            results.Margin=new Thickness(23,0,23,15);frame.Children.Add(results);
+            Docked(frame,Pane(actions,Soft,20,11),Dock.Bottom);
+            var panel=new Grid{Margin=new Thickness(20,0,12,12)};
+            panel.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1.1,GridUnitType.Star)});
+            panel.ColumnDefinitions.Add(new ColumnDefinition());
+            ScrollViewer.SetHorizontalScrollBarVisibility(results,ScrollBarVisibility.Disabled);
+            results.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=details};
+            AutomationProperties.SetName(scroll,"Selected molecule details");
+            Grid.SetColumn(scroll,1);panel.Children.Add(results);panel.Children.Add(scroll);frame.Children.Add(panel);
             AutomationProperties.SetName(results,"PDB search results");
-            results.SelectionChanged+=delegate{Buttons();};
+            results.SelectionChanged+=delegate{ShowSelection();Buttons();};
             results.MouseDoubleClick+=delegate{if(choose.IsEnabled)Fetch();};
+            results.KeyDown+=(o,e)=>{if(e.Key==Key.Enter&&choose.IsEnabled){Fetch();e.Handled=true;}};
             search.Click+=delegate{Find(0);};previous.Click+=delegate{Find(start-15);};next.Click+=delegate{Find(start+15);};
-            query.KeyDown+=(o,e)=>{if(e.Key==Key.Enter){Find(0);e.Handled=true;}};
+            online.Click+=delegate{source.SelectedIndex=1;Find(0);};
+            reset.Click+=delegate{
+                resetting=true;
+                foreach(var field in new[]{source,family,method,chains,resolution,sort})field.SelectedIndex=0;
+                query.Text="";resetting=false;
+                query.Focus();Find(0);
+            };
+            query.KeyDown+=(o,e)=>{
+                if(e.Key==Key.Enter){Find(0);e.Handled=true;}
+                if(e.Key==Key.Down&&results.SelectedItem!=null){((ListBoxItem)results.SelectedItem).Focus();e.Handled=true;}
+            };
+            foreach(var field in new[]{source,family,method,chains,resolution,sort})
+                field.SelectionChanged+=delegate{if(!resetting){Clear();if(Suggested)Find(0);}};
+            query.TextChanged+=delegate{if(!resetting)Clear();};
             choose.Click+=delegate{Fetch();};
-            dialog.Loaded+=delegate{query.Focus();};
+            load.Click+=delegate{Preview(Pick());};
+            left.Click+=delegate{angle-=Math.PI/6;Render();};
+            right.Click+=delegate{angle+=Math.PI/6;Render();};
+            dialog.Loaded+=delegate{query.Focus();if(!proof)Find(0);};
             Buttons();
         }
         Hit Pick(){var item=results.SelectedItem as ListBoxItem;return item==null?null:item.Tag as Hit;}
+        void Clear(){
+            requestId++;working=false;start=total=0;
+            results.Items.Clear();details.Children.Clear();
+            status.Foreground=Quiet;
+            status.Text=Suggested?"Search this collection or send the query to RCSB.":"Select Search to send terms and filters to the RCSB archive.";
+            Buttons();
+        }
         void Buttons(){
+            previous.Visibility=next.Visibility=total<=15?Visibility.Collapsed:Visibility.Visible;
             previous.IsEnabled=!working&&start>0;next.IsEnabled=!working&&start+15<total;
             choose.IsEnabled=!working&&Pick()!=null&&Pick().protein;
-            query.IsEnabled=search.IsEnabled=results.IsEnabled=!working;
+            search.IsEnabled=online.IsEnabled=results.IsEnabled=!working;
+            online.Visibility=Suggested?Visibility.Visible:Visibility.Collapsed;
+            familyField.IsEnabled=Suggested;
+        }
+        void AddText(string value,bool heading){
+            var field=TextLine(value,heading?14:13,heading?Green:BodyInk,heading);
+            field.Margin=new Thickness(0,4,0,5);
+            details.Children.Add(field);
+        }
+        void ShowSelection(){
+            previewId++;
+            details.Children.Clear();
+            var hit=Pick();trace=null;
+            if(hit==null)return;
+            AddText(hit.code+" · "+hit.detail,true);AddText(hit.title,false);
+            image.Source=null;
+            image.Visibility=left.Visibility=right.Visibility=Visibility.Collapsed;
+            caption.Text=hit.protein?"Load a trace from RCSB coordinates.":"No protein chains.";
+            details.Children.Add(image);
+            caption.Margin=new Thickness(0,5,0,5);details.Children.Add(caption);
+            load.Visibility=hit.protein?Visibility.Visible:Visibility.Collapsed;
+            load.IsEnabled=true;
+            details.Children.Add(load);
+            if(controls.Children.Count==0){
+                left.Margin=new Thickness(0,0,5,0);controls.Children.Add(left);controls.Children.Add(right);
+            }
+            details.Children.Add(controls);
+            if(!String.IsNullOrEmpty(hit.reason))AddText(hit.reason,false);
+            if(!String.IsNullOrEmpty(hit.chains)){AddText("Protein chains · lengths",true);AddText(hit.chains,false);}
+            if(!String.IsNullOrEmpty(hit.organisms)){AddText("Source organisms",true);AddText(hit.organisms,false);}
+            if(!String.IsNullOrEmpty(hit.components)){AddText("Other components",true);AddText(hit.components,false);}
+            AddText(hit.bundled?"Bundled example":"RCSB · downloaded on request",false);
+            scroll.ScrollToHome();
+            if(hit.bundled)Preview(hit);
+        }
+
+        async void Preview(Hit hit){
+            if(hit==null)return;
+            int id=++previewId;
+            load.IsEnabled=false;
+            caption.Text="Loading "+hit.code+" coordinates…";
+            try {
+                var data=await Task.Run(()=>Call(new{action="structurePreview",code=hit.code}));
+                if(id!=previewId||hit!=Pick())return;
+                trace=data;
+                angle=0;
+                Render();
+                caption.Text=data.points.Length+" Cα positions · first model · chains "+String.Join(", ",data.legend);
+                AutomationProperties.SetName(image,hit.code+" backbone preview, "+caption.Text);
+                load.Visibility=Visibility.Collapsed;
+                image.Visibility=left.Visibility=right.Visibility=Visibility.Visible;
+            } catch(Exception ex) {
+                if(id==previewId)caption.Text=ex.Message;
+            } finally {if(id==previewId)load.IsEnabled=true;}
+        }
+        void Render(){
+            if(trace==null)return;
+            double cos=Math.Cos(angle),sin=Math.Sin(angle);
+            var points=trace.points.Select(p=>new Point(p[0]*cos-p[2]*sin,-p[1])).ToArray();
+            var depths=trace.points.Select(p=>p[2]*cos+p[0]*sin).ToArray();
+            double x=points.Min(p=>p.X),y=points.Min(p=>p.Y);
+            double w=points.Max(p=>p.X)-x,h=points.Max(p=>p.Y)-y;
+            double scale=Math.Min(336/Math.Max(1,w),176/Math.Max(1,h));
+            var plot=points.Select(p=>new Point(180+(p.X-x-w/2)*scale,100+(p.Y-y-h/2)*scale)).ToArray();
+            double weight=Math.Max(1.4,Math.Min(7,66/Math.Sqrt(points.Length)));
+            var pens=colors.Select(brush=>new Pen(brush,weight){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round}).ToArray();
+            var drawing=new DrawingGroup();
+            using(var dc=drawing.Open()){
+                dc.DrawRectangle(Soft,null,new Rect(0,0,360,200));
+                foreach(var i in Enumerable.Range(0,points.Length).OrderBy(k=>depths[k])){
+                    var p=trace.points[i];
+                    var from=(p[4]>0&&i>0)?plot[i-1]:plot[i];
+                    dc.DrawLine(pens[(int)p[3]%pens.Length],from,new Point(plot[i].X+0.01,plot[i].Y));
+                }
+            }
+            drawing.Freeze();
+            image.Source=new DrawingImage(drawing);
+        }
+        async void Find(int offset){
+            if(working)return;
+            var term=query.Text.Trim();
+            if(!Suggested&&term.Length<2){
+                status.Text="Enter at least two characters to search RCSB.";query.Focus();return;
+            }
+            var options=new{source=Suggested?"suggested":"archive",
+                family=Suggested&&family.SelectedIndex>0?family.SelectedItem.ToString():"",
+                method=new[]{"","xray","nmr","em"}[method.SelectedIndex],
+                chains=new[]{"","single","multiple"}[chains.SelectedIndex],
+                resolution=new[]{"","1.5","2","2.5","3","4"}[resolution.SelectedIndex],
+                sort=sort.SelectedIndex==0?"":"resolution"};
+            int id=++requestId;
+            working=true;Buttons();
+            status.Foreground=Quiet;
+            status.Text=Suggested?"Finding suggestions…":"Searching RCSB…";
+            try{
+                var data=await Task.Run(()=>Call(new{action="search",query=term,start=offset,filters=options}));
+                if(id!=requestId||!dialog.IsVisible)return;
+                start=offset;PresentResults(data);
+            }catch(Exception ex){
+                if(id==requestId){status.Foreground=Warning;status.Text=ex.Message;}
+            }finally{if(id==requestId){working=false;Buttons();}}
         }
         public void PresentResults(Reply data){
             results.Items.Clear();total=data.total;
@@ -563,30 +740,19 @@ public partial class Scheduler {
                 AutomationProperties.SetName(item,hit.ToString());results.Items.Add(item);
             }
             if(results.Items.Count>0){results.SelectedIndex=0;results.ScrollIntoView(results.SelectedItem);}
-            status.Text=data.hits.Length==0?"No entries found. Try a different protein name or PDB ID.":
-                (start+1)+"–"+(start+data.hits.Length)+" of "+total.ToString("N0")+" entries    ·    The selected structure will be saved on this laptop.";
+            status.Text=data.hits.Length==0?"No matches. Try fewer filters or search the full RCSB archive.":
+                (start+1)+"–"+(start+data.hits.Length)+" of "+total.ToString("N0")+(Suggested?" suggestions  ·  Stored locally":" RCSB entries  ·  Preview downloads coordinates");
             Buttons();
-        }
-        async void Find(int offset){
-            if(working)return;
-            working=true;Buttons();
-            if(offset==0)term=query.Text.Trim();
-            start=offset;status.Foreground=Quiet;status.Text="Searching RCSB…";
-            try{
-                var data=await Task.Run(()=>Call(new{action="search",query=term,start=offset}));
-                if(dialog.IsVisible)PresentResults(data);
-            }catch(Exception ex){results.Items.Clear();total=0;status.Foreground=Warning;status.Text=ex.Message;}
-            finally{working=false;Buttons();}
         }
         async void Fetch(){
             var hit=Pick();if(working||hit==null||!hit.protein)return;
-            working=true;Buttons();status.Text="Checking "+hit.code+" coordinates…";
+            working=true;header.IsEnabled=false;Buttons();status.Text="Checking "+hit.code+" coordinates…";
             try{
                 var result=await Task.Run(()=>Call(new{action="fetch",code=hit.code}));
                 if(!dialog.IsVisible)return;
                 PathChosen=result.path;dialog.DialogResult=true;
             }catch(Exception ex){status.Foreground=Warning;status.Text=ex.Message;}
-            finally{working=false;Buttons();}
+            finally{header.IsEnabled=true;working=false;Buttons();}
         }
     }
     static void RenderDialog(Window d,string file){

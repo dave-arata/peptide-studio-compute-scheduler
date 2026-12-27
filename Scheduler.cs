@@ -107,7 +107,7 @@ public partial class Scheduler {
         switch (s) {
         case "Running": case "Complete": case "Verified": case "Accepted": return "#096D58";
         case "Error": case "Failed": case "Unavailable": case "Status stale": case "Interrupted":
-        case "Invalid status": case "Cancelled": return "#A33E30";
+        case "Invalid status": case "Cancelled": case "Blocked": return "#A33E30";
         default: return "#895510";
         }
     }
@@ -124,7 +124,7 @@ public partial class Scheduler {
     Scheduler() {
         using (Stream src=Assembly.GetExecutingAssembly().GetManifestResourceStream("Scheduler.xaml"))
             window=(Window)XamlReader.Load(src);
-        pages=new[]{Get<Grid>("MainPage"),Get<Grid>("QueuePage"),Get<Grid>("RecordPage")};
+        pages=new[]{Get<Grid>("MainPage"),Get<Grid>("QueuePage"),Get<Grid>("RecordPage"),Get<Grid>("CampaignPage")};
         window.MaxHeight=SystemParameters.WorkArea.Height;
         window.Width=Math.Min(window.Width,SystemParameters.WorkArea.Width-18);
         window.Height=Math.Min(window.Height,SystemParameters.WorkArea.Height-12);
@@ -152,6 +152,7 @@ public partial class Scheduler {
         Btn("ClearHistorySearch").Click+=delegate{Get<TextBox>("SearchHistory").Clear();};
         Get<CheckBox>("IncludeEvents").Click+=delegate{historyKey="";ShowRecords();};
         SetupQueue();
+        SetupCampaigns();
         Page();
         window.PreviewKeyDown+=(o,e)=>{
             if(e.Key==Key.F5){ Refresh();e.Handled=true; }
@@ -160,6 +161,15 @@ public partial class Scheduler {
                 if(e.Key==Key.D2) history.IsChecked=true;
                 if(e.Key==Key.D3) backups.IsChecked=true;
                 if(e.Key==Key.D4) queueTab.IsChecked=true;
+                if(e.Key==Key.D5){
+                    campaignTab.IsChecked=true;
+                    if(!runPicker.Focus())Btn("OpenCampaignEditor").Focus();
+                    e.Handled=true;
+                }
+                if(e.Key==Key.F&&campaignTab.IsChecked==true){
+                    var filter=Get<TextBox>("CampaignFilter");
+                    filter.Focus();filter.SelectAll();e.Handled=true;
+                }
                 if(e.Key==Key.N){e.Handled=true;NewTask(null,false);}
             }
         };
@@ -196,6 +206,7 @@ public partial class Scheduler {
         return data;
     }
     async void Refresh(){
+        if(campaignTab.IsChecked==true)RefreshCampaigns();
         if(fetching || closing)return;
         fetching=true;
         try {
@@ -234,7 +245,7 @@ public partial class Scheduler {
         }
         Details();
         PaintQueue();
-        if(active.IsChecked!=true && queueTab.IsChecked!=true) ShowRecords();
+        if(history.IsChecked==true || backups.IsChecked==true) ShowRecords();
     }
     Job Selected(){return current==null?null:current.jobs.FirstOrDefault(x=>x.key==selected);}
     void Details(){
@@ -274,13 +285,15 @@ public partial class Scheduler {
         bool tasks=active.IsChecked==true;
         bool queue=queueTab.IsChecked==true;
         // Leave only the current page in the visual and accessibility trees.
-        var page=pages[tasks?0:queue?1:2];
+        bool campaigns=campaignTab.IsChecked==true;
+        var page=pages[tasks?0:queue?1:campaigns?3:2];
         var container=pageContainer??(pageContainer=(Grid)window.Content);
         foreach(var other in pages)if(other!=page&&container.Children.Contains(other))container.Children.Remove(other);
         if(!container.Children.Contains(page))container.Children.Add(page);
         page.Visibility=Visibility.Visible;
         historyKey="";
-        if(queue)PaintQueue();
+        if(campaigns)RefreshCampaigns();
+        else if(queue)PaintQueue();
         else if(!tasks)ShowRecords();
     }
     Grid pageContainer;
@@ -370,7 +383,7 @@ public partial class Scheduler {
 
     [STAThread] public static int Main(string[] args){
         Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-        bool proof=args.Contains("--proof");
+        bool proof=args.Contains("--proof")||args.Contains("--proof-campaigns");
         bool own;
         using(var mutex=new Mutex(true,Identity,out own))
         using(var restore=new EventWaitHandle(false,EventResetMode.AutoReset,Identity+".Show")){
@@ -381,9 +394,11 @@ public partial class Scheduler {
                 // Keep the simulation GPUs available to OpenMM.
                 RenderOptions.ProcessRenderMode=RenderMode.SoftwareOnly;
                 var ui=new Scheduler();
+                if(args.Contains("--proof-campaigns")){ui.ProofCampaigns();return 0;}
                 if(proof){ui.Proof();return 0;}
                 if(args.Contains("--history"))ui.history.IsChecked=true;
                 if(args.Contains("--queue"))ui.queueTab.IsChecked=true;
+                if(args.Contains("--campaigns"))ui.campaignTab.IsChecked=true;
                 var listener=ThreadPool.RegisterWaitForSingleObject(restore,(o,t)=>ui.window.Dispatcher.BeginInvoke(new Action(()=>{
                     if(ui.window.WindowState==WindowState.Minimized)ui.window.WindowState=WindowState.Normal;
                     ui.window.Show();ui.window.Activate();

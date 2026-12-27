@@ -40,7 +40,7 @@
     </Style>
     <Style TargetType="RadioButton" x:Key="Nav">
       <Setter Property="Foreground" Value="#CADDE3"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="17,0"/>
+      <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="11,0"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
@@ -105,6 +105,7 @@
           <RadioButton Name="QueueTab" IsChecked="True" Content="Queue" Style="{StaticResource Nav}" ToolTip="Ctrl+4"/>
           <RadioButton Name="HistoryTab" Content="Task history" Style="{StaticResource Nav}" ToolTip="Ctrl+2"/>
           <RadioButton Name="BackupTab" Content="Outputs" Style="{StaticResource Nav}" ToolTip="Ctrl+3"/>
+          <RadioButton Name="CampaignTab" Content="Campaigns" Style="{StaticResource Nav}" ToolTip="Research campaigns (Ctrl+5)" AutomationProperties.AcceleratorKey="Ctrl+5"/>
           <Button Name="Settings" Content="Settings" Background="#173D4A" Foreground="#E8F5F5" BorderBrush="#527380" Margin="10,0,0,0" ToolTip="Manage computers, idle rules and SSH settings"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal">
@@ -226,6 +227,115 @@
           </Grid>
         </Border>
       </Grid>
+    </Grid>
+    <Grid Name="CampaignPage" Grid.Row="1" Visibility="Collapsed" Margin="24,16,24,15">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <DockPanel LastChildFill="True" Margin="0,0,0,10">
+        <Button Name="OpenCampaignEditor" DockPanel.Dock="Right" Content="Open _editor" Margin="10,0,0,0"
+                Background="{StaticResource Teal}" BorderBrush="{StaticResource Teal}" Foreground="White"
+                ToolTip="Create or manage a research plan in Designer (Alt+E)"/>
+        <Button Name="RefreshCampaigns" DockPanel.Dock="Right" Content="Refresh" ToolTip="Refresh campaign progress (F5)"/>
+        <StackPanel>
+          <TextBlock FontSize="20" FontWeight="SemiBold" Text="Research campaigns"/>
+          <TextBlock Name="CampaignRead" Style="{StaticResource Hint}" Text="Read-only monitor · Updates every 4 seconds"/>
+        </StackPanel>
+      </DockPanel>
+      <Border Grid.Row="1" Name="CampaignSummary" Background="White" CornerRadius="6" BorderBrush="{StaticResource Line}"
+              BorderThickness="1" Padding="16,11" Margin="0,3,0,0">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.3*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Margin="0,0,22,0">
+            <Label Padding="0" Target="{Binding ElementName=CampaignRun}" Content="Campaign _run" Foreground="{StaticResource Muted}" FontSize="12"/>
+            <ComboBox Name="CampaignRun" Margin="0,5,0,0" Height="31" Padding="8,4" VerticalContentAlignment="Center"
+                      AutomationProperties.Name="Campaign run" IsTextSearchEnabled="True"/>
+          </StackPanel>
+          <Grid Grid.Column="1" Margin="0,2,15,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <DockPanel>
+              <TextBlock Name="CampaignPercent" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="8,0,0,0"/>
+              <TextBlock Name="CampaignState" FontWeight="SemiBold"/>
+            </DockPanel>
+            <ProgressBar Name="CampaignProgress" Grid.Row="1" Height="9" VerticalAlignment="Center" Maximum="100"
+                         AutomationProperties.Name="Overall campaign progress"/>
+          </Grid>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+            <TextBlock Name="CampaignCount" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+            <TextBlock Text="Stages complete" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <DockPanel Name="CampaignTools" Grid.Row="2" Margin="0,12,0,9">
+        <TextBox Name="CampaignFilter" DockPanel.Dock="Right" Width="195" Padding="7,4" MaxLength="150"
+                 VerticalContentAlignment="Center" AutomationProperties.Name="Find stages by name, state, worker or reason"
+                 BorderBrush="#B6C9D2" ToolTip="Search by stage, state, worker or message (Ctrl+F)"/>
+        <Label DockPanel.Dock="Right" Content="_Find stage" Target="{Binding ElementName=CampaignFilter}" Margin="0,0,6,0"/>
+        <TextBlock Name="CampaignHeading" FontSize="15" FontWeight="SemiBold" Text="Stages"/>
+      </DockPanel>
+      <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="5">
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Grid Name="CampaignColumns" Height="35" Background="#EAF1F3" TextElement.Foreground="#425F6B" TextElement.FontWeight="SemiBold" TextElement.FontSize="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1.9*"/><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="1.05*"/>
+              <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1.1*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Stage" Margin="17,0,5,0"/>
+            <TextBlock Grid.Column="1" Text="Progress"/>
+            <TextBlock Grid.Column="2" Text="Worker"/>
+            <TextBlock Grid.Column="3" Text="Verified checkpoint"/>
+            <TextBlock Grid.Column="4" Text="Analysis"/>
+          </Grid>
+          <ListBox Grid.Row="1" Name="CampaignStages" AutomationProperties.Name="Campaign stages"
+                   AutomationProperties.HelpText="Use the up and down arrows to select a stage and read its details below.">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid MinHeight="62" Margin="0,5,0,5">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.9*"/><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="1.05*"/>
+                    <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1.1*"/>
+                  </Grid.ColumnDefinitions>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,15,0">
+                    <TextBlock Text="{Binding name}" ToolTip="{Binding name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding KindText}" ToolTip="{Binding kind}" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <TextBlock Text="{Binding state}" Foreground="{Binding Tone}" FontWeight="SemiBold"/>
+                    <DockPanel Margin="0,4,0,0">
+                      <TextBlock Text="{Binding Percent}" Style="{StaticResource Hint}" Margin="6,0,0,0" DockPanel.Dock="Right"/>
+                      <ProgressBar Value="{Binding progress}" Maximum="100" Height="6" VerticalAlignment="Center"/>
+                    </DockPanel>
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding WorkerText}" ToolTip="{Binding WorkerText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                  <TextBlock Grid.Column="3" Text="{Binding CheckpointText}" ToolTip="{Binding CheckpointText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                             MaxHeight="55" Margin="0,0,12,0"/>
+                  <TextBlock Grid.Column="4" Text="{Binding AnalysisText}" ToolTip="{Binding AnalysisText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="55"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel Name="CampaignEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,8">
+            <TextBlock Name="CampaignEmptyHeading" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center"/>
+            <TextBlock Name="CampaignEmptyHint" Margin="0,7,0,0" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="550" Foreground="{StaticResource Muted}"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <Border Name="CampaignDetail" Grid.Row="4" Background="#F3F7F8" Padding="0,10,0,0">
+        <DockPanel>
+          <Button Name="CampaignQueue" DockPanel.Dock="Right" Content="View in _queue" Margin="16,0,0,0"
+                  ToolTip="Show this exact Scheduler task (Alt+Q)"/>
+          <StackPanel>
+            <TextBlock Name="CampaignSelection" FontWeight="SemiBold"/>
+            <TextBox Name="CampaignReason" Margin="0,4,0,0" IsReadOnly="True" Foreground="#365361" Background="Transparent"
+                     TextWrapping="Wrap" MinLines="2" MaxLines="4" BorderThickness="0" Padding="0"
+                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Stage progress and reason for waiting"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
     </Grid>
     <Grid Name="QueuePage" Grid.Row="1" Visibility="Collapsed" Margin="24,17,24,15">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

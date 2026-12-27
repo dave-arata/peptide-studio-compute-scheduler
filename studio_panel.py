@@ -16,7 +16,7 @@ import time
 import studio_devices as devices
 import studio_fleet as fleet
 
-ACTIONS = frozenset(('catalog','search','fetch','import','submit','recover','deviceList',
+ACTIONS = frozenset(('plans','catalog','structurePreview','search','fetch','import','submit','recover','deviceList',
                      'deviceProbe','deviceSave','deviceRemove','deviceAdd',
                      'colabStatus','colabConnect','colabSwitch'))
 RATE = re.compile(r'(\d+(?:\.\d+)?)\s*ns/day\b')
@@ -109,7 +109,7 @@ def _job(q,c,r,linked,choices):
                           'message','stamp','caption','peptide','updated')}
     settings=fleet.policy(c,r['id'])
     tool=linked['tool'] if linked else ''
-    targets=fleet.targets(r,choices)
+    targets=[] if r.get('planned') else fleet.targets(r,choices)
     out=q.folder(r)
     if r['state']!='Running' and (out/'task.json').exists() and not (
             (out/'transfer-ready.json').is_file() and (out/'paused').is_file()):
@@ -137,10 +137,10 @@ def _job(q,c,r,linked,choices):
         minutes=math.ceil(work*len(md._variants(p['peptide']))*(1-r['pct']/100)*1440/speed)
         eta=f'{minutes//60}h {minutes%60:02}m' if minutes>=60 else f'{minutes}m'
     job.update(designer=bool(linked),revision=linked['revision'] if linked else None,tool=tool,
-               canEdit=not linked and r['state'] in ('Held','Queued') and not out.exists(),
+               planned=bool(r.get('planned')),canEdit=not linked and not r.get('planned') and r['state'] in ('Held','Queued') and not out.exists(),
                idle=bool(r['idle']),canLog=log.is_file(),canOpen=out.is_dir(),rate=speed,lastRate=last,
                eta=eta,pausable=bool(r['pausable']),checkpoint=fleet.checkpoint(out),
-               canFastest=r['device']=='gpu' and fleet.movable(r['kind'],p),
+               canFastest=not r.get('planned') and r['device']=='gpu' and fleet.movable(r['kind'],p),
                fastest=bool(settings['fastest']),pendingTarget=settings['pending'],
                targets=targets,canMove=len(targets)>1 and not settings['pending'],
                analysisSource=p.get('parent') if tool=='ensemble' else None,

@@ -17,11 +17,26 @@ For a first run, open PowerShell in the source directory and run
 The minimal setup installs the queue, structure inspector and NumPy for surface-area measurements. Other task forms remain visible and require additional packages. The proof renders the desktop views in `bin/`. The test creates a temporary project, submits a held inspection, releases it, runs a CPU worker and checks its report. It uses synthetic coordinates and leaves your own queue alone.
 
 1. Choose **Add task** and select the structure inspection task.
-2. Open a local PDB file. Optionally specify a chain and comma-separated residue numbers for a contact table. The Protein Data Bank search requires internet access.
+2. Open a local PDB file. Optionally specify a chain and comma-separated residue numbers for a contact table. Choose **Browse** to compare seven [offline examples](molecule-examples/README.md), rotate the first model’s backbone and inspect chain details. Filter by molecule category, method, resolution or number of chains. Searching the wider RCSB archive requires internet access.
 3. Choose this computer. Queue the task or hold it for review. Release held tasks when ready.
 4. Open the completed task's folder. Read `report.txt` and `contacts.csv`. With no residue numbers or exact site selected, the report lists chain coverage and the table contains only its header.
 
 Run `.\install.ps1 -Open` to add Desktop and Start menu shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
+
+## Run a reusable research campaign
+
+**Campaigns** shows the stage, worker, progress, latest verified simulation checkpoint, analysis status and any reason a stage is waiting. Select a stage to find its queue job. The monitor is read-only. Use **Open editor** with [Designer 0.17.1 or later](https://github.com/dave-arata/peptide-studio-designer) connected to this same Scheduler folder to create, pause, resume or review plans. A separately deployed fixed study remains independent.
+
+* Save a draft or exchange a version 1 .pscampaign file. The file contains settings and local paths. Transfer the referenced inputs separately and review the paths and workers before launch.
+* Add tasks from the catalog. Each stage can wait for several earlier stages. Choose a previous output in a task field or use `@s1` for its output directory and `@s1/relative-file` for a file within that directory. Paths and settings that require an upstream result are checked again when it becomes available.
+* Set an allowance per stage and a budget for the plan. Preview checks the sum against the budget and requires space beyond the 6 GiB disk reserve. The default non-dynamics allowance is one hour and 100 MB. Dynamics starts with 2 GPU hours or 24 CPU hours per simulated ns per replica, plus 256 MB per replica and 0.1 MB per estimated frame. Replace these rough assumptions with measurements from your system. They do not cap the running process.
+* Select local or configured SSH computers. **Automatic** permits any compatible enabled worker. The editor excludes interactive notebook jobs. Plan-owned tasks keep their settings and destination policy. Reuse the run as a new draft to change them.
+* The default gate records verified output checksums. Changes hold dependent work until the verified files are restored. For human review, choose the approval gate and inspect the output before approving. Completion-only gates omit the archive checksum check. Direct input files are fingerprinted. Direct input directories remain live.
+* Run state is in the local queue database. Closing the windows leaves the dispatcher running. After an interruption, reopen Scheduler. Only a qualifying interrupted local dynamics task can auto-continue once from a verified checkpoint. Inspect failures and remote workers before restarting work. Deliberate campaign pauses persist. Progress is the unweighted mean across stages.
+
+### Check recovery without touching a live queue
+
+Run `python -m unittest test_campaigns test_pdb_browser` in the configured environment. With OpenMM installed, run `python campaign_recovery.py`. It starts a disposable Windows coordinator, interrupts a synthetic CPU simulation, tests a pause across a restart, damages and restores a copied trajectory block, and checks ten contiguous frame times and a single downstream analysis. Run `.\build.ps1 -Staging -CampaignProof` for the native monitor with synthetic queue data.
 
 ## Scientific tools
 

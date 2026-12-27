@@ -231,6 +231,14 @@ def progress(c,r,proc,handle,config):
 
 
 def tick(active):
+    # Plan validation runs outside the dispatch transaction so it can enqueue
+    # a ready job and its stage association in one independent commit.
+    import studio_campaigns
+    try:
+        watch_plans=studio_campaigns.advance(q)
+    except Exception:
+        traceback.print_exc()
+        watch_plans=False
     with q.db(True) as c:
         q.put(c,'heartbeat',time.time())
         config=devices.registry(c)
@@ -259,6 +267,8 @@ def tick(active):
                 if shutil.disk_usage(q.HOME).free<6*1024**3:
                     reason='Waiting for 6 GiB of free disk space.'
                 if not reason:
+                    reason=studio_campaigns.blocked(c,r['id'])
+                if not reason:
                     d,reason=devices.route(c,r,busy)
                 if reason:
                     if reason!=r['message']:
@@ -272,7 +282,7 @@ def tick(active):
             except Exception as exc:
                 traceback.print_exc()
                 q.setstate(c,r['id'],'Failed',str(exc)[:240])
-        return bool(active or pending or watching)
+        return bool(active or pending or watching or watch_plans)
 
 
 def dispatch():
