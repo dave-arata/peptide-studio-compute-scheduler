@@ -103,6 +103,8 @@ def run():
         builtins.print=progress
         if kind=='inspect':
             import studio_structure as engine
+        elif kind=='analysis_surface':
+            import studio_surface as engine
         elif kind=='analysis_replicas':
             import studio_ensemble as engine
         elif kind=='design_relax':

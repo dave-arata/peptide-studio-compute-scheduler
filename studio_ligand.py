@@ -330,6 +330,65 @@ def _compare(raw):
     return evaluate
 
 
+def clash_counter(protein, flexible=()):
+    """Count ligand–receptor heavy atom pairs strictly closer than 2 Å.
+
+    Use the same heavy protein coordinates as Designer, replacing a flexible
+    side chain with its pose-specific coordinates. This is a severe-contact
+    flag only. Protein–protein and ligand-internal contacts are out of scope.
+    Grid keys and distance checks use the precision of a V2000 coordinate
+    (0.0001 Å) so an exactly 2 Å separation is not rounded into the count.
+    """
+    step=20000
+    fixed={}
+    removed=set()
+    def quantize(values):
+        if not all(math.isfinite(x) for x in values):
+            raise ValueError('Invalid pose coordinate in contact check.')
+        return tuple(round(x*10000) for x in values)
+    def insert(index,point):
+        index.setdefault(tuple(x//step for x in point),[]).append(point)
+    for (chain,num,ic,_,name,element),line in atoms(protein):
+        if line.startswith('HETATM') or element in ('H','D','T'):
+            continue
+        if not ic and f'{chain}:{num}' in flexible and name not in flex.BACKBONE and name!='CA':
+            removed.add((chain,num,name))
+        else:
+            insert(fixed,quantize(flex.coords(line)))
+    if {f'{chain}:{num}' for chain,num,_ in removed}!=set(flexible):
+        raise ValueError('Missing flexible receptor site in contact check.')
+    def count(mol,moving=()):
+        dynamic={}
+        remaining=removed.copy()
+        for p in moving:
+            key=p['chain'],p['number'],p['name']
+            if key not in remaining:
+                raise ValueError('Unexpected flexible atom in contact check.')
+            remaining.remove(key)
+            insert(dynamic,quantize((p['x'],p['y'],p['z'])))
+        if remaining:
+            raise ValueError('Missing flexible atom in contact check.')
+        lines=mol.splitlines()
+        n=int(lines[3][:3])
+        if n<1 or len(lines)<4+n:
+            raise ValueError('Incomplete ligand for contact check.')
+        pairs=0
+        for line in lines[4:4+n]:
+            if line[31:34].strip().upper() in ('H','D','T'):
+                continue
+            x,y,z=quantize(tuple(float(line[i:i+10]) for i in (0,10,20)))
+            cx,cy,cz=x//step,y//step,z//step
+            for i in range(cx-1,cx+2):
+                for j in range(cy-1,cy+2):
+                    for k in range(cz-1,cz+2):
+                        for index in (fixed,dynamic):
+                            for a,b,c in index.get((i,j,k),()):
+                                if (a-x)**2+(b-y)**2+(c-z)**2<step**2:
+                                    pairs+=1
+        return pairs
+    return count
+
+
 def run(p,out):
     data,protein=inputs(p)
     s=data['settings']
@@ -361,6 +420,7 @@ def run(p,out):
     if (out/'paused').exists():
         return
     poses=[]
+    count=clash_counter(protein,s.get('flex',[]))
     with (out/'all_modes.csv').open(encoding='utf-8',newline='') as stream:
         rows=iter(csv.DictReader(stream))
         with (out/'poses.sdf').open('w',encoding='utf-8') as sdf:
@@ -375,6 +435,7 @@ def run(p,out):
                     pose=dict(seed=seed,rank=rank,score=float(row['vina_score']),mol=convert(part))
                     if s.get('flex'):
                         pose['flex']=flex.positions(moving,prepared)
+                    pose['clashPairs']=count(pose['mol'],pose.get('flex',[]))
                     if s['reference']:
                         pose['rmsd']=float(row['heavy_atom_rmsd_A'])
                         pose.update(compare(pose['mol']))
@@ -390,6 +451,7 @@ def run(p,out):
             raise ValueError('The Vina score table contains extra rows.')
     import meeko,rdkit
     engine=dict(vina_sha256=screen._hash(dock.VINA),meeko=meeko.__version__,rdkit=rdkit.__version__,
+                clash_cutoff_A=2.0,
                 receptor='Rigid selected protein chains, no HETATM',
                 scoring='Vina score in kcal/mol. Ordered and symmetry-aware heavy-atom RMSD in Å in the receptor frame, without fitting.',
                 geometry=s['geometry'],conformer_seed=73291 if s['geometry']=='generate' else None)
@@ -406,6 +468,10 @@ def verify(raw,out,data):
             or result['engine']['vina_sha256']!=json.loads((out/'protocol.json').read_bytes())['protocol']['vina_sha256']):
         raise ValueError('The saved docking files changed or belong to a different revision.')
     counts={seed:0 for seed in s['seeds']}
+    # 0.9 reports have no contact field. Their geometry data remain readable.
+    has_contacts='clash_cutoff_A' in result['engine']
+    if has_contacts and result['engine']['clash_cutoff_A']!=2.0:
+        raise ValueError('Unrecognized docking contact convention.')
     if s.get('flex'):
         expected=flex.sites(s,(out/'chain.pdb').read_text(encoding='ascii'))
         prepared=flex.prepare(out/_target(s),out/flex.FILENAME,s['center'],s['size'],expected)
@@ -415,6 +481,8 @@ def verify(raw,out,data):
                 for seed in counts}
     for pose in result['poses']:
         seed=pose['seed']
+        if ('clashPairs' in pose)!=has_contacts or not _number(pose.get('clashPairs',0),0,256*99999,True):
+            raise ValueError('Invalid docking contact count.')
         if (seed not in counts or pose['rank']!=counts[seed]+1 or not math.isfinite(pose['score'])
                 or not pose['mol'].rstrip().endswith('M  END') or
                 ('rmsd' in pose)!=s['reference'] or not _number(pose.get('rmsd',0),0,1e5)):

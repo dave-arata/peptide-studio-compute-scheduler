@@ -17,3 +17,13 @@
 !results/paired.csv
 !results/poses.csv
 !results/searches.csv
+!cdk2/fixtures/1E1V.pdb
+!cdk2/fixtures/1E1X.pdb
+!cdk2/fixtures/manifest.json
+!cdk2/results/1E1V-1E1V.json
+!cdk2/results/1E1V-1E1X.json
+!cdk2/results/1E1X-1E1V.json
+!cdk2/results/1E1X-1E1X.json
+!cdk2/results/protocol.json
+!cdk2/results/poses.csv
+!cdk2/results/searches.csv

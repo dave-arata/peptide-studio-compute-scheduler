@@ -14,7 +14,7 @@ For a first run, open PowerShell in the source directory and run
 & '.\bin\Peptide Studio Compute Scheduler.exe'
 ~~~
 
-The minimal setup installs the queue and structure inspector. Other task forms remain visible and require additional packages. The proof renders the desktop views in `bin/`. The test creates a temporary project, submits a held inspection, releases it, runs a CPU worker and checks its report. It uses synthetic coordinates and leaves your own queue alone.
+The minimal setup installs the queue, structure inspector and NumPy for surface-area measurements. Other task forms remain visible and require additional packages. The proof renders the desktop views in `bin/`. The test creates a temporary project, submits a held inspection, releases it, runs a CPU worker and checks its report. It uses synthetic coordinates and leaves your own queue alone.
 
 1. Choose **Add task** and select the structure inspection task.
 2. Open a local PDB file. Optionally specify a chain and comma-separated residue numbers for a contact table. The Protein Data Bank search requires internet access.
@@ -47,6 +47,16 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 - Protein preparation returns an atom map for review. Designer requires a matching reviewed system before it can submit Dynamics. The reviewed chain scope must match the dynamics job. All-chain mode checks interchain contacts and disulfides. The check covers identity and continuity and cannot establish chemical correctness.
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
+
+### Designer 0.10 molecular surfaces and pose review
+
+**Solvent-accessible surface area** runs on the local CPU or a compatible SSH worker with NumPy. Choose a PDB file, probe radius (0–3 Å) and sampling density (96–4,096 points per atom). Designer submits a held job with the coordinate revision and settings. The local preview is interactive and does not submit jobs. The worker returns `surface.csv`, `design-result.json` and `report.txt`. The Designer link checks the input digest, settings and area totals before showing results.
+
+The [Shrake–Rupley method](https://pubmed.ncbi.nlm.nih.gov/4760134/) estimates the fraction of each expanded atomic sphere that is exposed. The worker uses Fibonacci sampling, a 1.4 Å default probe and 960 points per atom. It reads the first model, retains shared atoms and the highest mean occupancy alternate per residue, and skips water, hydrogen isotopes and unoccupied sites. Unknown elements use a reported 1.70 Å fallback radius. Limits are 12 MB and 100,000 retained atoms. Enclosed cavities can contribute. The chain burial total counts the loss on both faces. Ligands are grouped by their PDB chain ID.
+
+Run `python test_surface.py` to check the geometry and execute an isolated copy of the SSH payload locally. It requires no remote account.
+
+**Vina pose reports** now count receptor–ligand heavy-atom pairs closer than 2 Å for each returned pose, using moved side chains when present. Designer compares results for the same ligand and protocol across open aligned receptors. The [CDK2 panel](benchmarks/cdk2) adds eight CPU searches and 69 poses to the [BRD4 panel](benchmarks). None of these CDK2 poses recovered the crystal geometry at 2 Å. Compound affinity ranking remains disabled.
 
 ### Designer 0.9 docking and preparation
 

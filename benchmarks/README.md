@@ -1,5 +1,7 @@
 # Can Designer recover an experimental ligand pose?
 
+Designer 0.10.0 adds an independent [CDK2 target panel](cdk2/README.md). It retains all 69 poses from eight rigid searches. None recovered a pose within 2 Å. The BRD4 data below remain separate.
+
 This panel asks whether a generated ligand can return to an observed X-ray pose when the protein site is known. Each compound is tested in its own crystal receptor (redocking) and in the two receptors solved with the other compounds (cross-docking). The separate paired control permits one protein side chain to move. All searches go through Designer's local Scheduler worker.
 
 ## Results

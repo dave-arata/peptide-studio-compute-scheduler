@@ -32,20 +32,22 @@ def verify_inputs():
             raise ValueError('Unexpected fixture contents for '+filename)
 
 
-def center(pdb):
+def center(pdb, anchors=ANCHORS):
     """Use only predeclared protein atoms to specify the known site."""
     atoms = {(int(line[22:26]), line[12:16].strip()): line for line in pdb.splitlines()
              if line.startswith('ATOM  ')}
-    return [round(sum(float(atoms[key][i:i+8]) for key in sorted(ANCHORS))/4, 3)
+    return [round(sum(float(atoms[key][i:i+8]) for key in sorted(anchors))/len(anchors), 3)
             for i in (30, 38, 46)]
 
 
-def submit(receptor, ligand):
-    pdb = (DATA/(receptor+'.pdb')).read_text(encoding='ascii')
-    graph = (DATA/(ligand+'-input.mol')).read_text(encoding='ascii')
+def submit(receptor, ligand, data=None, anchors=ANCHORS):
+    if data is None:
+        data = DATA
+    pdb = (data/(receptor+'.pdb')).read_text(encoding='ascii')
+    graph = (data/(ligand+'-input.mol')).read_text(encoding='ascii')
     return dict(action='submit', title=receptor, pdb=pdb, revision=0, target='local',
                 lineage=sha256(receptor.encode('ascii')).hexdigest(),
-                settings=dict(SETTINGS, name=ligand, ligand=graph, center=center(pdb)))
+                settings=dict(SETTINGS, name=ligand, ligand=graph, center=center(pdb, anchors)))
 
 
 def run_isolated(folder, control):
@@ -58,10 +60,10 @@ def run_isolated(folder, control):
     if (q.ROOT != root or root == SOURCE or not q.HOME.is_relative_to(root) or
             q.HOME.exists() or not (root/'benchmark-only').is_file()):
         raise RuntimeError('Refusing to run outside a fresh benchmark copy.')
-    pairs = [(FLEX_ID, FLEX_ID)] if control else itertools.product(IDS, repeat=2)
+    requests = json.loads((root/'benchmark-only').read_bytes())
     with patch.object(q, 'wake'):
-        for r, l in pairs:
-            request = submit(r, l)
+        for request in requests:
+            r, l = request['title'], request['settings']['name']
             if control:
                 request['settings']['flex'] = [FLEX_SITE]
             print('CPU Vina', r, '<-', l, flush=True)
@@ -82,9 +84,17 @@ def run_isolated(folder, control):
             (folder/name).write_text(json.dumps(clean), encoding='utf8')
 
 
-def execute(output, control=False):
+def execute(output, control=False, *, panel=None):
     """Run private workers pointing only at the installed scientific packages."""
-    verify_inputs()
+    if panel is None:
+        verify_inputs()
+        pairs = [(FLEX_ID, FLEX_ID)] if control else itertools.product(IDS, repeat=2)
+        requests = [submit(r, l) for r, l in pairs]
+    elif panel == 'cdk2' and not control:
+        from cdk2_panel import requests_for_panel
+        requests = requests_for_panel()
+    else:
+        raise ValueError('Unknown benchmark or unsupported control.')
     env = Path(sys.prefix)
     if not (env/'Scripts/vina.exe').is_file():
         raise SystemExit('Run with the Scheduler docking Python and installed Vina.')
@@ -102,7 +112,7 @@ def execute(output, control=False):
         packages = [env/'Lib/site-packages', SOURCE/'.venv/Lib/site-packages']
         (site/'engine.pth').write_text(''.join(str(path)+'\n' for path in packages))
         shutil.copyfile(env/'Scripts/vina.exe', root/'.dockenv/Scripts/vina.exe')
-        (root/'benchmark-only').touch()
+        (root/'benchmark-only').write_bytes(json.dumps(requests).encode('ascii'))
         bootstrap = ('import runpy,sys; sys.path.insert(0, "."); '
                      'runpy.run_path(sys.argv[1])["run_isolated"](__import__("pathlib").Path(sys.argv[2]), sys.argv[3] == "1")')
         subprocess.run([str(root/'.dockenv/Scripts/python.exe'), '-I', '-B', '-X', 'utf8', '-c',

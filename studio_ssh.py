@@ -211,6 +211,10 @@ def payload(task):
     typ=task['kind']
     p=task['params'].copy()
     files={'worker.py':HELPERS/'worker.py'}
+    if typ=='analysis_surface':
+        files.update({'studio_surface.py':ROOT/'studio_surface.py','input.pdb':Path(p['peptide'])})
+        p['peptide']='input.pdb'
+        return dict(kind=typ,params=p,prepare=False),files
     if typ=='partner_search':
         files.update({'studio_partner.py':ROOT/'studio_partner.py','studio_partner_task.py':ROOT/'studio_partner_task.py',
                       'input.pdb':Path(p['peptide'])})
@@ -311,7 +315,7 @@ def stage(pc,folder,task,out=None):
 
 
 def artifact(out,name):
-    if not re.fullmatch(r'replicas\.csv|design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
+    if not re.fullmatch(r'surface\.csv|replicas\.csv|design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
          r'models/(?:(?:PDB)/)?[A-Za-z0-9_-]+\.(?:xml|pdb|json|npy)|'
          r'runs/(?:PDB)_\d+/(?:part_\d+\.npz|state_\d+\.(?:xml\.gz|chk)|imported\.json|arrival\.json)',name):
         raise ValueError('Unexpected worker output '+name)
@@ -445,7 +449,7 @@ def run(out,action):
     task=json.loads((out/'task.json').read_bytes())
     if task.get('target',device['id'])!=device['id']:
         raise ValueError('The saved job targets a different SSH node.')
-    if task['kind'] not in ('inspect','design_relax','analysis_replicas','partner_search','md_dynamics','md_prepare','md_benchmark'):
+    if task['kind'] not in ('inspect','design_relax','analysis_replicas','analysis_surface','partner_search','md_dynamics','md_prepare','md_benchmark'):
         raise ValueError('Unsupported remote job.')
     if task['kind'].startswith('md_') and 'device' in task:
         lane='gpu' if task['params'].get('platform','CUDA')=='CUDA' else 'cpu'

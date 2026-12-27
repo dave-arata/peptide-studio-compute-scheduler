@@ -7,10 +7,10 @@ import uuid
 from studio_topology import atoms, encoded, match_map, review, sha, verify_files
 import studio_designer as design
 
-KINDS={'inspect':'inspect','prepare':'md_prepare','dynamics':'md_dynamics',
+KINDS={'surface':'analysis_surface','inspect':'inspect','prepare':'md_prepare','dynamics':'md_dynamics',
        'relax':'design_relax','numbering':'design_numbering','ensemble':'analysis_replicas','docking':'dock_vina','partner':'partner_search'}
 RETRY=('Cancelled','Failed','Interrupted')
-FIELDS={'inspect':{'positions','radius'},'prepare':{'chain','ph'},
+FIELDS={'surface':{'probe','points'},'inspect':{'positions','radius'},'prepare':{'chain','ph'},
         'dynamics':{'chain','ph','review','platform','production_ns','eq_ps','temp','replicas','interval','seed'},
         'numbering':set(),'relax':{'ri'}}
 JOIN='SELECT j.*,d.* FROM designer_links d JOIN jobs j ON d.id=j.id '
@@ -48,6 +48,9 @@ def validate(req):
         x=opts[field]
         if type(x) not in ((int,) if integer else (int,float)) or not math.isfinite(x) or not lo<=x<=hi:
             raise ValueError(f'Choose {field} between {lo} and {hi}.')
+    if k=='surface':
+        number('probe',0,3)
+        number('points',96,4096,True)
     if k=='inspect':
         if opts['positions'] and not re.fullmatch(r'-?\d{1,4}(,-?\d{1,4}){0,31}',opts['positions']):
             raise ValueError('Enter up to 32 comma-separated residue numbers.')
@@ -117,6 +120,7 @@ def parameters(q,req,source):
     if kind in ('prepare','dynamics'):
         design.require_openmm(kind=='prepare')
     p=dict(peptide=str(source))
+    if kind=='surface':p.update(opts)
     if kind=='inspect':
         p.update(chain='',**opts)
     if kind=='prepare':
@@ -167,7 +171,11 @@ def details(q,row,report=True):
         return result
     out=q.folder(row)
     raw=artifact(row,out)
-    if kind=='inspect':
+    if kind=='surface':
+        import studio_surface
+        result['payload']=studio_surface.verify(raw,snapshot(q,row))
+        result['report']='Residue areas saved in '+str(out/'surface.csv')
+    elif kind=='inspect':
         result['report']=raw.decode()[:12000]
     elif kind=='ensemble':
         result['report']='Replica comparison saved in '+str(out/'replicas.csv')
@@ -261,6 +269,9 @@ def after(q,row,params,out):
     if kind=='prepare':
         path.write_bytes(encoded(review(out,data,row['digest'],row['request'])))
     raw=path.read_bytes()
+    if kind=='surface':
+        import studio_surface
+        studio_surface.verify(raw,data)
     if kind=='ensemble':
         import studio_ensemble
         studio_ensemble.verify(raw,out,data)

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from evaluate import CUTOFF, TOP_N, evaluate, load_pair, measure, paired, reference
 from recover import DATA, FLEX_ID, FLEX_SITE, HERE, IDS, SETTINGS
+from studio_ligand import clash_counter
 
 
 def bundle():
@@ -29,9 +30,11 @@ def bundle():
             ref, ca_error = reference(r, l)
             rows, searches = measure(raw)
             poses = {(p['seed'], p['rank']): p for p in raw['poses']}
+            count = clash_counter(inputs[r]['pdb'], [FLEX_SITE] if flexible else [])
             for row in rows:
                 pose = poses[row['seed'], row['rank']]
                 row['mol'] = pose['mol']
+                row['clashPairs'] = count(pose['mol'], pose.get('flex', []))
                 if flexible:
                     row['flex'] = pose['flex']
             cases.append(dict(id=f'{r}-{l}' + ('-flex' if flexible else ''),

@@ -1,0 +1,64 @@
+{
+  "fixture_sha256": {
+    "1E1V-input.mol": "28d7fa32ecd09917bd27e6911a17bcdbb2882e28d3288fa4122f0d1fb8605284",
+    "1E1V-reference.mol": "2bffe96918e1baceb0b59b016797b87ff3820208d42656efb10622b87e98883f",
+    "1E1V.pdb": "63b4b5c9b1ef12f3e58950518b99ed30b178643daf637d51bbd14b0f0b73c0d7",
+    "1E1X-input.mol": "b5dd80c7076c4332d2a6be8318ea7bbba439548f24556ca828994ecad506a974",
+    "1E1X-reference.mol": "4f6cc9a228507164811173f7f9d0a190d3fce9811a75438fa9486e2c91dc2736",
+    "1E1X.pdb": "9ec07691fa46763910fa2efbaf5420e97a08952468b23c97513a282347911ed8"
+  },
+  "plan": {
+    "anchors": [
+      [
+        18,
+        "O"
+      ],
+      [
+        33,
+        "NZ"
+      ],
+      [
+        83,
+        "O"
+      ],
+      [
+        134,
+        "CG"
+      ]
+    ],
+    "ca_count": 290,
+    "cases": {
+      "1E1V": "CMG",
+      "1E1X": "NW1"
+    },
+    "clash_rule": "heavy atom pairs strictly below 2 A, diagnostic only",
+    "settings": {
+      "chains": [
+        "A"
+      ],
+      "energy_range": 4,
+      "exhaustiveness": 2,
+      "geometry": "generate",
+      "modes": 9,
+      "reference": false,
+      "seeds": [
+        127,
+        811
+      ],
+      "size": [
+        26,
+        26,
+        26
+      ]
+    },
+    "target": "CDK2",
+    "threshold_A": 2,
+    "top_n": 5
+  },
+  "source_sha256": {
+    "https://files.rcsb.org/download/1E1V.pdb": "053000b18089c37d00cbc96f1e71d5de59a1b9fc7cdcdd1f9f7c9dfd28962ebe",
+    "https://files.rcsb.org/download/1E1X.pdb": "24536310f5d75a84354aa76e6d1ea9fb66e44cf0622ce4199894f8b068f689c7",
+    "https://files.rcsb.org/ligands/download/CMG.cif": "f565804b003fc9d7ee95bdeb4da1aa5952649457e437f642ed38219ce9459a60",
+    "https://files.rcsb.org/ligands/download/NW1.cif": "f77115c532a9e4292c129f8bb6b2410399a2bf1074e5e3975f040d504d99268c"
+  }
+}

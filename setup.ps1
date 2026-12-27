@@ -14,7 +14,7 @@ function Initialize-StudioEnvironment([string]$Directory,[string[]]$Packages) {
 }
 
 $main = @('-r',(Join-Path $PSScriptRoot 'requirements.txt'))
-if ($Minimal) { $main = @('psutil>=5.9','paramiko>=3.5') }
+if ($Minimal) { $main = @('psutil>=5.9','paramiko>=3.5','numpy>=2.0') }
 if ($Cuda) { $main += 'openmm[cuda12]==8.6.1' }
 Initialize-StudioEnvironment '.venv' $main
 if ($Docking) {

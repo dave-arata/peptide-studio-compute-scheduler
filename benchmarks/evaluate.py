@@ -22,7 +22,7 @@ CUTOFF = 2.0
 TOP_N = 5
 
 
-def protein_fit(source, target):
+def protein_fit(source, target, count=125):
     """Row coordinates: fitted = xyz @ rotation + shift. No ligand fitting."""
     def trace(pdb):
         rows = [ln for ln in pdb.splitlines() if ln.startswith('ATOM  ') and ln[12:16] == ' CA ']
@@ -30,8 +30,8 @@ def protein_fit(source, target):
                                                        for ln in rows])
     left, x = trace(source)
     right, y = trace(target)
-    if left != right or len(left) != 125 or len(set(left)) != 125:
-        raise ValueError('Expected the same 125 chain A positions for every comparison.')
+    if left != right or len(left) != count or len(set(left)) != count:
+        raise ValueError(f'Expected the same {count} chain A positions for every comparison.')
     x0, y0 = x.mean(axis=0), y.mean(axis=0)
     u, _, vt = np.linalg.svd((x - x0).T @ (y - y0))
     if np.linalg.det(u @ vt) < 0:
@@ -42,10 +42,10 @@ def protein_fit(source, target):
     return rotation, shift, float(rmsd)
 
 
-def reference(r, l):
+def reference(r, l, data=DATA, count=125):
     """Map the observed pose from its own crystal into the test receptor frame."""
-    rotation, shift, error = protein_fit((DATA/(l+'.pdb')).read_text(), (DATA/(r+'.pdb')).read_text())
-    ref = Chem.MolFromMolFile(str(DATA/(l+'-reference.mol')))
+    rotation, shift, error = protein_fit((data/(l+'.pdb')).read_text(), (data/(r+'.pdb')).read_text(), count)
+    ref = Chem.MolFromMolFile(str(data/(l+'-reference.mol')))
     conf = ref.GetConformer()
     expected = conf.GetPositions() @ rotation + shift
     for i, position in enumerate(expected):
@@ -61,9 +61,9 @@ def load_pair(folder, r, l):
     return result
 
 
-def measure(result):
+def measure(result, *, data=DATA, count=125):
     r, l = result['receptor'], result['ligand']
-    ref, fit_error = reference(r, l)
+    ref, fit_error = reference(r, l, data, count)
     compare = comparator(ref)
     xyz = Chem.MolFromMolBlock(ref).GetConformer().GetPositions()
     inside = bool(np.all(np.abs(xyz - result['center']) <= np.array(SETTINGS['size']) / 2))
