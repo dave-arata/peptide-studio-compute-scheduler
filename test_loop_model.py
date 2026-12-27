@@ -20,15 +20,15 @@ HELIX = [
 NAMES = ['N', 'CA', 'C', 'O', 'CB']
 
 
-def chain():
+def chain(rows=HELIX):
     lines = []
-    for i, row in enumerate(HELIX):
+    for i, row in enumerate(rows):
         for name, (x, y, z) in zip(NAMES, row):
             lines.append(f'ATOM  {len(lines)+1:5d} {(" "+name):4s} ALA A{i+1:4d}    '
                          f'{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {name[0]:>2s}')
     sites = [dict(ri=i, atoms=[dict(name=k, element=k[0], x=x, y=y, z=z)
                                for k, (x, y, z) in zip(NAMES, HELIX[0])])
-             for i in range(1, 7)]
+             for i in range(1, len(rows)-1)]
     opts = dict(seed=13, attempts=32, keep=3, sites=sites)
     return ('\n'.join(lines)+'\nEND\n').encode(), opts
 
@@ -74,6 +74,51 @@ class LoopModelTests(unittest.TestCase):
             traces.append(np.array([r['CA'] for r in residues]))
         for a, b in itertools.combinations(traces, 2):
             self.assertGreaterEqual(np.sqrt(np.sum((a-b)**2)/len(a)), .5)
+
+    def test_v2_long_loop_masking_repeatability_and_distinctness(self):
+        # Bring the right flanking CA within 9 A of the left. Only the
+        # flanking rows carry meaningful coordinates in this synthetic case.
+        right = np.array(HELIX[-1]) - HELIX[-1][1] + [6., 0., 0.]
+        mobile = [np.array(HELIX[1+i%5]) + [0., 0., i*4.] for i in range(10)]
+        raw, opts = chain([HELIX[0], *mobile, right])
+        other, _ = chain([HELIX[0], *(row + [50., 3., -5.] for row in mobile), right])
+        self.assertNotEqual(raw, other)
+        opts.update(method='anchored-loop-v2')
+        events = []
+        models = loops.predict(raw, opts, lambda n, s: events.append(n))
+        self.assertEqual(models, loops.predict(other, opts))
+        self.assertEqual(events, sorted(events))
+        self.assertEqual(len(models), opts['keep'])
+        self.assertEqual(models, sorted(models, key=lambda m:m['score']))
+        traces = []
+        for m in models:
+            self.assertLessEqual(m['closure'], .04)
+            self.assertGreaterEqual(m['score'], 0.)
+            self.assertTrue(math.isfinite(m['score']))
+            traces.append(np.array([r['positions']['CA'] for r in m['sites']]))
+        for a, b in itertools.combinations(traces, 2):
+            self.assertGreaterEqual(np.sqrt(np.sum((a-b)**2)/len(a)), .5)
+
+    def test_legacy_method_is_preserved(self):
+        self.assertEqual(self.models, loops.predict(self.raw, dict(self.options, method='anchored-loop-v1')))
+
+    def test_kink_dihedral_sign_and_soft_penalty(self):
+        # Synthetic CA trace with the central bond along +X. Reflect just
+        # the terminal CA about the XY plane to reverse the dihedral.
+        tau, alpha = np.deg2rad([101., 39.])
+        main = np.zeros((3, 4, 3))
+        main[0, 1] = [np.cos(tau), np.sin(tau), 0.]
+        main[2, 1] = [1., 0., 0.]
+        right = dict(CA=np.array([1., np.cos(alpha), np.sin(alpha)]),
+                     N=np.array([2., 0., 0.]), C=np.array([1., 2., 1.]),
+                     NE1=np.array([0., 0., 2.95]))
+        for sign in [1, -1]:
+            right['CA'][2] = sign*np.sin(alpha)
+            main[2, 2] = loops._anchor_carbon(right, -115*loops.RAD)
+            self.assertAlmostEqual(np.linalg.norm(main[2, 2]-right['N']), 1.329)
+            self.assertAlmostEqual(loops._stem_penalty(main, right, False), 0.)
+            actual = loops._stem_penalty(main, right, True)
+            self.assertAlmostEqual(actual, ((1-sign)*alpha/.43)**2)
 
     def test_invalid_settings_and_anchor_rejected(self):
         for values in [dict(attempts=5), dict(seed=-1), dict(keep=30), dict(sites=[]),

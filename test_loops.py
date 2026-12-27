@@ -1,6 +1,7 @@
 """Designer loop handoff, offline CPU worker and packaged SSH worker parity."""
 from contextlib import redirect_stdout
 from copy import deepcopy
+import csv
 from io import StringIO
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ from unittest.mock import patch
 
 import studio_devices as devices
 import studio_link as link
+import studio_loop_model as engine
 import studio_loops as loops
 import studio_pdb
 import studio_queue as q
@@ -104,6 +106,13 @@ class LoopTests(unittest.TestCase):
         with self.assertRaises(ValueError):link.execute(q,status)
 
     def test_packaged_ssh_worker(self):
+        self._packaged_ssh_worker()
+
+    def test_multi_packaged_ssh_worker(self):
+        self.opts.update(method=loops.MULTI,repeats=3)
+        self._packaged_ssh_worker()
+
+    def _package(self):
         self.assertEqual(q.protocols.menu(q.catalog())[loops.TASK]['resource'],'cpu')
         self.assertIn(loops.TASK,devices.REMOTE)
         row,params,out=self.submit('auto')
@@ -113,6 +122,10 @@ class LoopTests(unittest.TestCase):
         stage.mkdir(parents=True)
         for name,path in files.items():shutil.copyfile(path,stage/name)
         (stage/'request.json').write_bytes(loops.encoded(request))
+        return stage,params,out
+
+    def _packaged_ssh_worker(self):
+        stage,params,out=self._package()
         subprocess.run([sys.executable,'-B','worker.py','test'],cwd=stage,check=True,timeout=60)
         status=json.loads((stage/'status.json').read_bytes())
         self.assertEqual(status['state'],'done')
@@ -122,6 +135,114 @@ class LoopTests(unittest.TestCase):
             blob=studio_ssh.artifact(stage/'out',name).read_bytes()
             self.assertEqual(link.sha(blob),digest)
             self.assertEqual(blob,(out/name).read_bytes())
+
+    def test_multi_ssh_failure_reports_published(self):
+        self.opts.update(method=loops.MULTI,repeats=3)
+        stage,_,_=self._package()
+        (stage/'studio_loop_model.py').write_text(
+            f'MULTI_METHOD={loops.MULTI!r}\ndef predict(*args): raise ValueError("No closure.")\n')
+        worker=subprocess.run([sys.executable,'-B','worker.py','test'],cwd=stage,timeout=60)
+        self.assertNotEqual(worker.returncode,0)
+        status=json.loads((stage/'status.json').read_bytes())
+        self.assertEqual(status['state'],'failed')
+        self.assertIn('All 3 loop searches failed',status['error'])
+        self.assertEqual(set(status['files']),{'report.txt','loops.csv'})
+        self.assertEqual((stage/'out'/'loops.csv').read_text().count(',Failed,'),3)
+
+    def test_multi_bounds_and_legacy(self):
+        plan=dict(self.opts,method=loops.MULTI,repeats=3)
+        link.validate(dict(self.req,settings=plan))
+        for opts in [dict(self.opts,method=loops.MULTI),dict(self.opts,repeats=1),
+                     dict(plan,method=loops.METHOD),dict(plan,repeats=True),dict(plan,repeats=2),
+                     dict(plan,repeats=3.0),dict(plan,repeats=5,attempts=820),
+                     dict(plan,attempts=1366),dict(plan,extra=0)]:
+            with self.assertRaises(ValueError):
+                link.validate(dict(self.req,settings=opts))
+        for count,starts in [(1,4096),(3,1365),(5,819)]:
+            link.validate(dict(self.req,settings=dict(plan,repeats=count,attempts=starts)))
+        # Identical legacy settings never acquire new protocol fields.
+        legacy=link.execute(q,self.req)
+        current=link.execute(q,dict(self.req,settings=dict(plan,repeats=1)))
+        self.assertNotEqual(legacy['id'],current['id'])
+        self.assertEqual(set(legacy['settings']),{'seed','attempts','keep','sites'})
+
+    def test_multi_actual_queue_and_verified_readback(self):
+        self.opts.update(method=loops.MULTI,repeats=3)
+        row,params,out=self.submit()
+        log=StringIO()
+        with redirect_stdout(log):loops.run(loops.TASK,params,out)
+        progress=[int(s.split()[1]) for s in log.getvalue().splitlines() if s.startswith('PROGRESS ')]
+        self.assertEqual(progress,sorted(progress))
+        self.assertEqual(progress[-1],100)
+        result=out/'design-result.json'
+        data=json.loads(result.read_bytes())
+        self.assertEqual([r['seed'] for r in data['runs']],[13,14,15])
+        self.assertEqual(data['models'],data['runs'][0]['models'])
+        self.assertTrue(all(not r['error'] and r['models'] for r in data['runs']))
+        self.assertIn('Pairwise rank-1 CA RMSD',(out/'report.txt').read_text())
+        self.assertIn('Rank-1 CA seed spread (RMS over all pairs)',(out/'report.txt').read_text())
+        with (out/'loops.csv').open(encoding='utf8') as f:
+            records=list(csv.DictReader(f))
+        self.assertEqual({r['seed'] for r in records},{'13','14','15'})
+        self.assertEqual(len(records),sum(len(r['models']) for r in data['runs']))
+        for damage in [lambda d:d['runs'].pop(),
+                       lambda d:d['runs'].reverse(),
+                       lambda d:d['runs'][0].update(error='Unexpected status'),
+                       lambda d:d['runs'][1].update(models=[]),
+                       lambda d:d['runs'][2].update(seed=0),
+                       lambda d:d['runs'][1]['models'][0]['sites'][0]['positions']['C'].__setitem__(0,-10),
+                       lambda d:d['runs'][2]['models'][0].update(closure=1),
+                       lambda d:d['models'][0].update(clashes=99),
+                       lambda d:d.update(method=loops.METHOD),
+                       lambda d:d['settings'].update(repeats=5)]:
+            bad=deepcopy(data)
+            damage(bad)
+            result.write_bytes(loops.encoded(bad))
+            with self.assertRaises(ValueError):
+                link.after(q,row,params,out)
+        result.write_bytes(loops.encoded(data))
+        link.after(q,link.before(q,row['id'],params),params,out)
+        with q.db(True) as c:
+            q.setstate(c,row['id'],'Complete','')
+        job=link.execute(q,dict(self.req,action='status'))
+        self.assertEqual(job['payload'],data)
+        self.assertEqual(job['settings'],self.opts)
+        self.assertEqual(link.execute(q,dict(self.req,action='history'))[0]['settings'],self.opts)
+
+    def test_failed_seed_wraparound_and_retries(self):
+        self.opts.update(method=loops.MULTI,repeats=5,seed=2**31-1)
+        row,params,out=self.submit()
+        models=engine.predict(self.raw,dict(self.opts,seed=13))
+        error=ValueError('No closure.\nTry a larger budget.')
+        with patch.object(engine,'predict',side_effect=[error,models,models,error,models]) as predict:
+            with redirect_stdout(StringIO()):loops.run(loops.TASK,params,out)
+        data=json.loads((out/'design-result.json').read_bytes())
+        self.assertEqual([call.args[1]['seed'] for call in predict.call_args_list],[2**31-1,0,1,2,3])
+        self.assertEqual([r['seed'] for r in data['runs']],[2**31-1,0,1,2,3])
+        self.assertEqual(data['runs'][0]['error'],'No closure. Try a larger budget.')
+        self.assertEqual(data['runs'][0]['models'],[])
+        self.assertEqual(data['models'],data['runs'][1]['models'])
+        self.assertIn('3 of 5 seeds',(out/'report.txt').read_text())
+        self.assertEqual((out/'loops.csv').read_text().count(',Failed,'),2)
+        link.after(q,row,params,out)
+
+    def test_no_successful_run_cannot_complete(self):
+        self.opts.update(method=loops.MULTI,repeats=3)
+        row,params,out=self.submit()
+        with patch.object(engine,'predict',side_effect=ValueError('No closure')) as predict:
+            with redirect_stdout(StringIO()),self.assertRaisesRegex(ValueError,'All 3 loop searches failed'):
+                loops.run(loops.TASK,params,out)
+        self.assertEqual(predict.call_count,3)
+        self.assertIn('0 of 3 seeds',(out/'report.txt').read_text())
+        self.assertEqual((out/'loops.csv').read_text().count(',Failed,'),3)
+        self.assertFalse((out/'design-result.json').exists())
+
+    def test_mismatched_engine_never_claims_a_new_method(self):
+        self.opts.update(method=loops.MULTI,repeats=1)
+        row,params,out=self.submit()
+        with patch.object(engine,'MULTI_METHOD',None,create=True):
+            with redirect_stdout(StringIO()),self.assertRaisesRegex(ValueError,'matching loop prediction worker'):
+                loops.run(loops.TASK,params,out)
 
 
 if __name__=='__main__':unittest.main()

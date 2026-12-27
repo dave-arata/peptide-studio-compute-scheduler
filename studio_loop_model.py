@@ -12,6 +12,7 @@ import studio_surface
 from studio_variants import SIDE
 
 RAD = math.pi / 180.
+MULTI_METHOD = 'anchored-loop-v2'
 MAIN = ('N', 'CA', 'C', 'O')
 BASINS = np.array([[-63., -42.], [-125., 130.], [-73., 147.], [-79., -18.],
                    [-96., 8.], [63., 33.], [92., -6.], [-110., 85.]]) * RAD
@@ -105,37 +106,46 @@ def _kinematics(left, right, n):
     return build
 
 
-def _close(build, target, seq, seeds):
+def _close(build, target, seq, seeds, stem=None):
     """Batched damped least squares with analytical endpoint Jacobians."""
     q = seeds.copy()
     points = build(q)
-    loss = np.sum((points[:, -2:] - target)**2, axis=(1, 2))
+    width = 2 if stem is None else 3
+    if stem is not None:
+        target = np.concatenate((stem[:, None, :], np.broadcast_to(target, (len(q), 2, 3))), axis=1)
+    loss = np.sum((points[:, -width:] - target)**2, axis=(1, 2))
     damping = np.full(len(q), .15)
     weights = np.array([x for res in seq for x in (.028, 0 if res == 'PRO' else 1., 1.)] + [.028])
+    if stem is not None:
+        weights[:6] *= .18
+        weights[-7:] *= .14
     for _ in range(56):
         idx = np.flatnonzero((loss > .00008) & (damping < 2000.))
         if not len(idx):
             break
         part = points[idx]
-        end, axis = part[:, -2:], part[:, 1:-1]
+        end, axis = part[:, -width:], part[:, 1:-1]
         direction = _unit(axis - part[:, :-2])
         # d(endpoint)/d(torsion) is axis cross (endpoint - pivot).
         jac = np.cross(direction[:, :, None, :], end[:, None, :, :] - axis[:, :, None, :])
-        jac = jac.reshape(len(idx), -1, 6)
+        jac = jac.reshape(len(idx), -1, 3*width)
         weighted = jac * weights[None, :, None]
-        normal = jac.swapaxes(1, 2) @ weighted + np.eye(6)*damping[idx, None, None]
-        mult = np.linalg.solve(normal, (target-end).reshape(len(idx), 6, 1))
+        normal = jac.swapaxes(1, 2) @ weighted + np.eye(3*width)*damping[idx, None, None]
+        goal = target if stem is None else target[idx]
+        mult = np.linalg.solve(normal, (goal-end).reshape(len(idx), 3*width, 1))
         delta = (weighted @ mult).squeeze(-1)
         step = .48/np.maximum(.48, np.max(np.abs(delta), axis=1))
         trial = q[idx] + delta * step[:, None]
         trial[:, ::3] = np.clip(trial[:, ::3], -8*RAD, 8*RAD)
         proposed = build(trial)
-        error = np.sum((proposed[:, -2:] - target)**2, axis=(1, 2))
+        error = np.sum((proposed[:, -width:] - goal)**2, axis=(1, 2))
         better = error < loss[idx]
         accept = idx[better]
         points[accept], q[accept], loss[accept] = proposed[better], trial[better], error[better]
         damping[accept] = np.maximum(.0005, damping[accept]*.55)
         damping[idx[~better]] *= 4
+    if stem is not None:
+        loss = np.sum((points[:, -2:] - target[:, -2:])**2, axis=(1, 2))
     keep = loss <= 2 * .04**2
     return points[keep], q[keep], np.sqrt(loss[keep]/2)
 
@@ -182,6 +192,60 @@ def _prior(q, seq):
         if aa != 'GLY':
             distance[:, i, 5:7] += 5.
     return np.min(distance, axis=2).sum(axis=1) + np.sum((q[:, ::3]/(.105))**2, axis=1)
+
+
+def _anchor_carbon(right, phi):
+    """Reverse the peptide geometry at the right fixed N, CA and C."""
+    x, y, z = _basis(right['C'], right['CA'], right['N']).T
+    return right['N'] + 1.329*(-math.cos(121.7*RAD)*x + math.sin(121.7*RAD)*(
+        np.cos(phi)[..., None]*y + np.sin(phi)[..., None]*z))
+
+
+def _guided_seeds(rng, count, seq, kink):
+    """Seed possible beta-hairpin stems, with a mobile nonperiodic tip."""
+    n = len(seq)
+    q = _seeds(rng, count, seq)
+    pairs = q[:, :-1].reshape(count, n, 3)[:, :, 1:]
+    for i, pair in enumerate(pairs):
+        # Variable arm lengths let the turn shift along the mobile sequence.
+        depth = max(2, (n-2)//2)
+        left, right = rng.integers(2, depth+1, size=2)
+        for k in [*range(left), *range(n-right, n)]:
+            pair[k] = BASINS[rng.choice([1, 2], p=[.7, .3])] + rng.normal(0, (.22, .25))
+        if n >= 8 and i % 2 == 0:
+            tip = rng.integers(2, n-3)
+            pair[tip:tip+2] = BASINS[[[0, 4], [2, 6], [5, 6]][i % 3]] + rng.normal(0, .15, (2, 2))
+        if kink and i % 5:
+            # Sample a bend before the terminal strand. Preserve alternatives.
+            pair[-2] = np.array([-88., -28.])*RAD + rng.normal(0, (.22, .23))
+            pair[-1] = BASINS[1] + rng.normal(0, (.20, .21))
+            if i % 3:
+                pair[-3] = BASINS[rng.choice([1, 3, 4])] + rng.normal(0, .21, 2)
+    for i, res in enumerate(seq):
+        if res == 'PRO':
+            pairs[:, i, 0] = -65*RAD
+    return q
+
+
+def _stem_penalty(main, right, kink):
+    # A mild preference for strand entry. The final C covalently attached to
+    # the fixed N is inferred from the flanking plane, never the held-out loop.
+    error = main[-1, 2] - _anchor_carbon(right, -115*RAD)
+    penalty = min(10., 8.*float(error @ error))
+    if kink:
+        # Soft C-alpha pseudo-angle and dihedral preferences from Weitzner
+        # et al. (PMCID PMC4318709). Truncate for extended conformations.
+        a, b, c = main[-3:, 1]
+        axis = _unit(c-b)
+        u, v = _unit(np.cross(axis, a-b)), _unit(np.cross(axis, right['CA']-c))
+        tau = np.arccos(np.clip(_unit(a-b) @ axis, -1, 1))
+        alpha = np.arctan2(np.cross(u, v) @ axis, u @ v)
+        diff = alpha-39*RAD
+        penalty += min(16., ((tau-101*RAD)/(.20))**2 +
+                       (math.atan2(math.sin(diff), math.cos(diff))/.43)**2)
+        # The tryptophan indole can donate to the loop's backbone carbonyl.
+        penalty += min(8., 2.*(np.linalg.norm(right['NE1']-main[-3, 3])-2.95)**2)
+    return float(penalty)
 
 
 def _local_template(res, template):
@@ -359,15 +423,31 @@ def predict(raw, settings, progress=None):
     target = np.array([right['N'], right['CA']])
     build = _kinematics(left, right, len(seq))
     rng = np.random.default_rng(seed)
+    modern = settings.get('method') == MULTI_METHOD
+    guided = modern and len(seq) >= 7 and np.linalg.norm(left['CA']-right['CA']) < 9.
+    kink = guided and 'SG' in left and 'NE1' in right and 'CH2' in right
     seeds = _seeds(rng, count, seq)
+    num = 0
+    if guided:
+        num = count * (4 if kink else 3) // 5
+        seeds[:num] = _guided_seeds(rng, num, seq, kink)
+        carbons = _anchor_carbon(right, rng.normal(-115*RAD, 13*RAD, num))
     candidates = []
-    for offset in range(0, count, 64):
-        points, q, rms = _close(build, target, seq, seeds[offset:offset+64])
-        if len(q):
-            for frame, error, prior, angles in zip(_backbones(points, q, seq), rms, _prior(q, seq), q):
-                candidates.append((float(prior + 200*error**2), float(error), frame, angles))
+    for start in range(0, count, 64):
+        offset, stop = start, min(start+64, count)
+        while offset < stop:
+            end = min(num, stop) if offset < num else stop
+            stem = carbons[offset:end] if offset < num else None
+            points, q, rms = _close(build, target, seq, seeds[offset:end], stem)
+            if len(q):
+                for frame, error, prior, angles in zip(_backbones(points, q, seq), rms, _prior(q, seq), q):
+                    value = float(prior + 200*error**2)
+                    if guided:
+                        value += _stem_penalty(frame, right, kink)
+                    candidates.append((value, float(error), frame, angles))
+            offset = end
         if progress:
-            progress(5+int(34*min(offset+64, count)/count), 'Closing trans-peptide backbones')
+            progress(5+int(34*offset/count), 'Closing trans-peptide backbones')
     candidates.sort(key=lambda c: c[0])
     pool = []
     for j, (base, error, frame, angles) in enumerate(candidates):
@@ -376,16 +456,25 @@ def predict(raw, settings, progress=None):
         energy, clashes, mapped, packed = _pack(frame, templates, static)
         pool.append((base+energy, error, clashes, mapped, frame[:, 1], packed, angles))
     pool.sort(key=lambda entry:entry[0])
-    refine = pool[:max(8, keep*2)]
+    refine = pool[:max(16, keep*3) if modern else max(8, keep*2)]
     for j, (_, _, _, _, _, packed, angles) in enumerate(refine):
         if progress:
             progress(78+int(18*j/len(refine)), 'Refining torsions and repacking')
-        points, improved, rms = _refine(angles, packed, templates, seq, static, build, target)
-        if len(improved):
+        # A change in rotamer assignments can reveal new contacts. Allow a
+        # second refinement after repacking only if a hard overlap remains.
+        for _ in range(2 if modern else 1):
+            points, improved, rms = _refine(angles, packed, templates, seq, static, build, target)
+            if not len(improved):
+                break
             frame = _backbones(points, improved, seq)[0]
             energy, clashes, mapped, packed = _pack(frame, templates, static)
             value = float(_prior(improved, seq)[0] + 200*rms[0]**2 + energy)
+            if guided:
+                value += _stem_penalty(frame, right, kink)
             pool.append((value, float(rms[0]), clashes, mapped, frame[:, 1], packed, improved[0]))
+            if not clashes:
+                break
+            angles = improved[0]
     ranked = []
     for score, error, clashes, mapped, ca, _, _ in sorted(pool, key=lambda entry:entry[0]):
         neighbors = [i for i, (_, other, _) in enumerate(ranked)

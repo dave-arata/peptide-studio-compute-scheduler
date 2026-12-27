@@ -42,13 +42,14 @@ def validate(req):
     k=req['kind']
     opts=req['settings']
     if (req['action'] not in ('submit','status') or k not in FIELDS or not isinstance(opts,dict)
-            or set(opts)!=FIELDS[k]):
+            or (k!='loops' and set(opts)!=FIELDS[k])):
         raise ValueError('Unknown action or task parameters.')
     def number(field,lo,hi,integer=False):
         x=opts[field]
         if type(x) not in ((int,) if integer else (int,float)) or not math.isfinite(x) or not lo<=x<=hi:
             raise ValueError(f'Choose {field} between {lo} and {hi}.')
     if k=='loops':
+        # The loop protocol validates both the original and multi-seed schemas.
         import studio_loops
         studio_loops.settings(opts)
     if k=='variants':

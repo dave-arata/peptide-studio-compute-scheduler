@@ -48,11 +48,19 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
-### Designer 0.13 · Loop conformations
+### Designer 0.14 · Guided loop search and seed comparisons
+
+Choose **Tools → Predict loop conformations** in [Designer](https://github.com/dave-arata/peptide-studio-designer), then **CDR-H3** or a selected segment. Guided searches mix hairpin and ordinary starts where the flanks allow it. The worker revisits side-chain packing if a refined structure still has a close overlap. Classic plans and prior results remain readable.
+
+One held CPU task runs 1, 3 or 5 consecutive seeds on a single compatible local or SSH worker. Each run has its own start count and model limit. The total is capped at 4,096 starts. Seed values wrap to zero after 2,147,483,647. Progress identifies the seed and search step. Check the task report for any failed searches. If every seed fails, the task fails. Otherwise the result contains all run records, and the compatibility model list contains the first successful run. The report includes the RMS of pairwise first-ranked Cα distances, median and range. Designer also shows that variation per residue. Low spread measures agreement, which can coexist with high structural error.
+
+The [matched CDR-H3 comparison](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/h3-validation.md) covers seven previously unused H3 sequences. The longest case regressed. Consult the per-structure errors before using the models.
+
+### Queue and review loop conformations
 
 Start from a CDR in Designer or a contiguous selection of 2–18 internal protein residues. The **Predict loop conformations** task runs on a local or SSH CPU with NumPy. Automatic assignment uses compatible CPU workers. The desktop workflow creates a held task containing the frozen structure and a matching batch.json with independent site templates, start count, model limit and seed. Release it here. Open **Review loop models** from Designer's Scheduler history with the parent revision open. Repeating an identical submission on that revision can return the existing job. Choose a new seed for another search.
 
-The worker samples trans-peptide backbones between fixed anchors, fits side chains jointly, and filters for distinct solutions. It writes design-result.json, loops.csv and report.txt. The output contains candidate coordinates and geometric penalties. It cannot determine affinity, rank biological activity or assign calibrated confidence. See [results and experimental controls](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/loop-validation.md).
+The worker samples trans-peptide backbones between fixed anchors, fits side chains jointly, and filters for distinct solutions. On success it writes design-result.json, loops.csv and report.txt. The output contains candidate coordinates and geometric penalties. It cannot determine affinity, rank biological activity or assign calibrated confidence. See [results and experimental controls](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/loop-validation.md).
 
 Run `python -B -m unittest test_loop_model test_loops` in the configured environment to test masked coordinates, packing, output validation and equivalence between local and packaged SSH workers. These tests use disposable local workspaces.
 
