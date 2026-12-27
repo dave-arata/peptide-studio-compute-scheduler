@@ -1,5 +1,7 @@
 # CDK2 pose recovery · Designer 0.10.0
 
+The [0.11 follow-up](diagnosis/README.md) separates orientation, search effort, starting geometry and scoring effects. These were retrospective experiments on the same structures. The original results below remain unchanged.
+
 **None of the eight searches recovered the observed ligand pose within 2 Å.** The best of 69 returned poses was 2.55 Å from its reference. This is a negative result on a second target family. It gives no basis for using docking scores to rank new compounds by binding affinity.
 
 | Test | Receptor–ligand pairs | Searches | Rank 1 within 2 Å | Top 5 within 2 Å | Median rank 1 RMSD | Best RMSD at any rank |

@@ -32,7 +32,7 @@ def validate(kind,p):
         raise ValueError('Choose a PDB file of up to 12 MB.')
     settings(p)
 
-def structure(raw):
+def structure(raw,*,labels=None):
     groups=[]
     prev=None
     for line in raw.decode('utf-8','replace').splitlines():
@@ -77,6 +77,7 @@ def structure(raw):
                 continue
             if name in names or xyz in seen:raise ValueError('Duplicate atom or coincident centers. Resolve alternate locations or overlapping sites.')
             names.add(name);seen.add(xyz)
+            if labels is not None:labels.append((name,elem))
             if elem not in RADII:other[elem]+=1
             owner.append(len(rows));coords.append(xyz);radii.append(RADII.get(elem,1.7))
         if names:

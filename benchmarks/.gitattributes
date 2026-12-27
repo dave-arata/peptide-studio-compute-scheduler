@@ -8,3 +8,6 @@ cdk2/fixtures/*.mol text eol=lf
 cdk2/fixtures/*.json text eol=lf
 cdk2/results/*.csv text eol=lf
 cdk2/results/*.json text eol=lf
+cdk2/diagnosis/*.csv text eol=lf
+cdk2/diagnosis/*.json text eol=lf
+cdk2/diagnosis/*/*.json text eol=lf

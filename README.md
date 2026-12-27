@@ -48,6 +48,14 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
+### Designer 0.11 variant batches and docking controls
+
+**Variant contact comparison** takes a frozen parent PDB and a matching **batch.json** prepared by Designer. Start from **Tools → Batch variant design** in Designer, choose the sites and replacements and release the held task here. The standalone task also accepts these two matching input files for repeat runs. Each task compares 1–384 separate single substitutions. The worker runs on local or compatible SSH CPUs. It does not request a GPU. Run `python test_variants.py` for input, result and transport checks.
+
+The output includes `variants.csv`, `report.txt` and `design-result.json`. Side-chain contacts are measured against the rest of the structure at a user-selected 2–8 Å cutoff. The count of pairs closer than 2 Å is a separate check. Each comparison uses one initial placement and a fixed backbone. Designer validates the submitted revision and result before drawing contacts. A variant with fewer close pairs may still be unfavorable after relaxation.
+
+The [CDK2 follow-up](benchmarks/cdk2/diagnosis) separates search effort, starting shape and local scoring. The CPU jobs run in disposable Scheduler queues. Increasing Vina exhaustiveness recovered a pose within 2 Å in 7/8 searches, with 0/8 at rank 1. These results support continued review of alternative poses and do not establish a way to predict binding affinity.
+
 ### Designer 0.10 molecular surfaces and pose review
 
 **Solvent-accessible surface area** runs on the local CPU or a compatible SSH worker with NumPy. Choose a PDB file, probe radius (0–3 Å) and sampling density (96–4,096 points per atom). Designer submits a held job with the coordinate revision and settings. The local preview is interactive and does not submit jobs. The worker returns `surface.csv`, `design-result.json` and `report.txt`. The Designer link checks the input digest, settings and area totals before showing results.

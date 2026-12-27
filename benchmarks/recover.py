@@ -63,6 +63,10 @@ def run_isolated(folder, control):
     requests = json.loads((root/'benchmark-only').read_bytes())
     with patch.object(q, 'wake'):
         for request in requests:
+            if request.get('action') == 'local-control':
+                from local_control import queue_control
+                queue_control(q, dispatch, request, folder)
+                continue
             r, l = request['title'], request['settings']['name']
             if control:
                 request['settings']['flex'] = [FLEX_SITE]
@@ -93,6 +97,12 @@ def execute(output, control=False, *, panel=None):
     elif panel == 'cdk2' and not control:
         from cdk2_panel import requests_for_panel
         requests = requests_for_panel()
+    elif panel in ('cdk2-effort', 'cdk2-shape') and not control:
+        from cdk2_diagnosis import requests_for_control
+        requests = requests_for_control(panel[5:])
+    elif panel == 'cdk2-local' and not control:
+        from cdk2_diagnosis import local_controls
+        requests = local_controls()
     else:
         raise ValueError('Unknown benchmark or unsupported control.')
     env = Path(sys.prefix)
@@ -107,6 +117,11 @@ def execute(output, control=False, *, panel=None):
         for path in SOURCE.glob('*.py'):
             if path.name.startswith('studio_') or path.name in ('gpu.py', 'pc_link.py', 'worker.py', 'interactive_idle.py'):
                 shutil.copyfile(path, root/path.name)
+        if panel == 'cdk2-local':
+            # This one-off control lives in the disposable queue only.
+            shutil.copyfile(HERE/'local_control.py', root/'local_control.py')
+            with (root/'studio_queue.py').open('a', encoding='utf8') as stream:
+                stream.write("\nMODULES += ('local_control',)\n")
         venv.EnvBuilder(with_pip=False).create(root/'.dockenv')
         site = root/'.dockenv/Lib/site-packages'
         packages = [env/'Lib/site-packages', SOURCE/'.venv/Lib/site-packages']
