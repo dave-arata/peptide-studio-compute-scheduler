@@ -23,13 +23,19 @@ The minimal setup installs the queue, structure inspector and NumPy for surface-
 
 Run `.\install.ps1 -Open` to add Desktop and Start menu shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
 
-## Two-stage CPU check with Designer 0.19.0
+## Reconnect checks for Designer 0.20.0
+
+Run `python -m unittest test_campaign_reconnect -v` inside the configured environment. The tests exercise the campaign database, session record and artifact checks against a simulated SSH worker. They inject loss of contact during monitoring and result download. The original task must finish without another launch, and a dependent stage must remain blocked when the result is corrupt.
+
+A separate hardware exercise used an isolated queue and two short CPU validation stages on a registered Windows worker. The test closed only its monitoring connection after receiving status on each stage. Each worker launched once. Both reports came back over a second connection with their original task IDs. The coordinator and remote worker stayed up. A full machine restart is a different recovery case.
+
+## Two-stage CPU check with Designer 0.19.0 or later
 
 Open **Research Campaigns** with an empty plan and choose **CPU check**, or import the [portable example](examples/cpu-validation.pscampaign). Both stages use this computer by default. To test an SSH device, enable it as a destination, change each stage through **Edit task** and review the resulting plan. Import and preview do not dispatch work.
 
 The first stage runs the full fixed panel. The second runs the short installation check only after the first report passes verification. Check that each completed stage links to its original task and report. A short installation check can complete without any usable structure pairs. Use the full panel for comparisons.
 
-A separate physical SSH trial returned both reports under their original task IDs. The full repeat returned nine pairs in five groups, with no first choice within 2 Å by either method. [Inspect the repeat](https://github.com/dave-arata/peptide-studio-designer/blob/main/cpu-study/remote-comparison.json). The exercise tested normal delivery. Disconnect recovery requires a separate check.
+A separate physical SSH trial returned both reports under their original task IDs. The full repeat returned nine pairs in five groups, with no first choice within 2 Å by either method. [Inspect the repeat](https://github.com/dave-arata/peptide-studio-designer/blob/main/cpu-study/remote-comparison.json). The exercise tested normal delivery. The separate reconnect checks above cover a closed monitoring connection.
 
 Run `python -m unittest test_validation_plan` for the isolated preview and target-permission checks. Use `python test_evaluation.py --timed` to exercise a disposable local worker and the SSH package locally. These checks use no live queue.
 
