@@ -37,12 +37,15 @@ def validate(req):
         raise ValueError('Invalid molecular snapshot.')
     if type(req['revision'])!=int or not 0<=req['revision']<=5000:
         raise ValueError('Invalid revision.')
+    if 'taskId' in req and (req['action']!='status' or not isinstance(req['taskId'],str)
+                            or not re.fullmatch('[0-9a-f]{32}',req['taskId'])):
+        raise ValueError('Use a valid Scheduler task ID to look up a linked result.')
     if req['action']=='history':
         return
     k=req['kind']
     opts=req['settings']
     if (req['action'] not in ('submit','status') or k not in FIELDS or not isinstance(opts,dict)
-            or (k!='loops' and set(opts)!=FIELDS[k])):
+            or (k!='loops' and set(opts)!=FIELDS[k] and not (k=='inspect' and set(opts)==FIELDS[k]|{'site'}))):
         raise ValueError('Unknown action or task parameters.')
     def number(field,lo,hi,integer=False):
         x=opts[field]
@@ -59,6 +62,11 @@ def validate(req):
         number('probe',0,3)
         number('points',96,4096,True)
     if k=='inspect':
+        if 'site' in opts:
+            import studio_structure
+            studio_structure.site_key(opts['site'])
+            if opts['positions']!='':
+                raise ValueError('An exact site cannot also select residue numbers.')
         if opts['positions'] and not re.fullmatch(r'-?\d{1,4}(,-?\d{1,4}){0,31}',opts['positions']):
             raise ValueError('Enter up to 32 comma-separated residue numbers.')
         number('radius',1,10)
@@ -171,6 +179,14 @@ def artifact(row,out):
     return raw
 
 
+def verify_inspection(raw,digest,settings):
+    lines=raw.decode().splitlines()
+    if len(lines)<2 or lines[1]!='SHA256 '+digest:
+        raise ValueError('Inspection result does not match the frozen structure.')
+    if settings.get('site') and lines[3:5]!=['Exact site '+settings['site'],'Radius '+str(float(settings['radius']))+' Å']:
+        raise ValueError('Inspection result does not match the exact residue and radius.')
+
+
 def details(q,row,report=True):
     kind=row['tool']
     result=dict(id=row['id'],kind=kind,key=row['request'],settings=json.loads(row['settings']),
@@ -196,6 +212,7 @@ def details(q,row,report=True):
         result['payload']=studio_surface.verify(raw,snapshot(q,row))
         result['report']='Residue areas saved in '+str(out/'surface.csv')
     elif kind=='inspect':
+        verify_inspection(raw,row['digest'],result['settings'])
         result['report']=raw.decode()[:12000]
     elif kind=='ensemble':
         result['report']='Replica comparison saved in '+str(out/'replicas.csv')
@@ -224,7 +241,15 @@ def execute(q,req):
             return [details(q,r,False) for r in rows]
         kind,opts=req['kind'],req['settings']
         key=signature(req,kind,opts)
-        previous=find(c,key)
+        if 'taskId' in req:
+            # Never replace a portable reference with a newer retry of the same job.
+            previous=one(c,req['taskId'])
+            if (not previous or previous['request']!=key or previous['revision']!=req['revision']
+                    or previous['digest']!=req['digest'] or previous['identity']!=req['identity']
+                    or previous['tool']!=kind or previous['settings']!=encoded(opts).decode()):
+                raise ValueError('Linked task is missing or belongs to another revision. Reconnect its original Scheduler queue and structure.')
+        else:
+            previous=find(c,key)
     if previous and (req['action']=='status' or previous['state'] not in RETRY):
         return details(q,previous)
     if req['action']=='status':
@@ -233,7 +258,7 @@ def execute(q,req):
     folder.mkdir(parents=True,exist_ok=True)
     source=folder/'structure.pdb'
     # Compare the precise coordinates to the PDB-rounded copy before accepting it.
-    if kind in ('prepare','dynamics','relax','numbering','variants','loops'):
+    if kind in ('prepare','dynamics','relax','numbering','variants','loops') or (kind=='inspect' and 'site' in opts):
         match_map(list(atoms(req['pdb'])),req['atoms'])
     manifest=encoded(dict(format='designer-task',version=2,units='angstrom',key=key,
                           **{k:req[k] for k in ('digest','identity','revision','kind','settings','atoms')}))
@@ -310,8 +335,8 @@ def after(q,row,params,out):
     if kind=='docking':
         import studio_ligand
         studio_ligand.verify(raw,out,data)
-    if kind=='inspect' and ('SHA256 '+row['digest']).encode() not in raw:
-        raise ValueError('Inspection result does not match the frozen structure.')
+    if kind=='inspect':
+        verify_inspection(raw,row['digest'],data['settings'])
     if kind in ('numbering','relax'):
         r=json.loads(raw)
         if (r['kind']!=row['kind'] or r['digest']!=row['digest'] or r['site']!=params.get('site')):

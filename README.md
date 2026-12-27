@@ -19,7 +19,7 @@ The minimal setup installs the queue, structure inspector and NumPy for surface-
 1. Choose **Add task** and select the structure inspection task.
 2. Open a local PDB file. Optionally specify a chain and comma-separated residue numbers for a contact table. The Protein Data Bank search requires internet access.
 3. Choose this computer. Queue the task or hold it for review. Release held tasks when ready.
-4. Open the completed task's folder. Read `report.txt` and `contacts.csv`. With no residue numbers selected, the report lists chain coverage and the table contains only its header.
+4. Open the completed task's folder. Read `report.txt` and `contacts.csv`. With no residue numbers or exact site selected, the report lists chain coverage and the table contains only its header.
 
 Run `.\install.ps1 -Open` to add Desktop and Start menu shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
 
@@ -47,6 +47,22 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 - Protein preparation returns an atom map for review. Designer requires a matching reviewed system before it can submit Dynamics. The reviewed chain scope must match the dynamics job. All-chain mode checks interchain contacts and disulfides. The check covers identity and continuity and cannot establish chemical correctness.
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
+
+### Designer 0.17 · Inspect a reviewed site
+
+For a mapped observation in Designer, check the structure revision, author chain, residue number, insertion code, contact radius and CPU destination. The inspection enters the queue **Held**. Release it in Scheduler after reviewing the request. Local and compatible SSH CPUs use the same inspection code. Automatic routing can send the frozen PDB to a configured remote computer.
+
+You can also select **Add task → Structure inspection → Exact site** directly. Leave **Chain ID** and **Residue numbers** empty. The exact address selects just one protein residue while retaining contact partners on all chains.
+
+| Exact site | Selected residue |
+| --- | --- |
+| `A:42:B` | Chain A, author number 42, insertion B |
+| `A:42:` | Chain A, author number 42, no insertion |
+| `:-1:` | Blank chain, author number −1, no insertion |
+
+The first model must contain a unique matching protein site with a Cα atom. The inspector uses ATOM records and blank or A alternate locations. The report lists up to 30 nearest contacts within the radius. The CSV contains the full table, including adjacent residues. These distances describe the submitted coordinates only.
+
+Designer verifies the task ID against the original revision, identity, PDB digest and settings before reopening a linked report. A retried task receives its own ID. Reconnect the original Scheduler queue and structure if the referenced task is unavailable. An independent standalone task does not acquire an Investigator link. Run `python -B -m unittest test_exact_inspection` in the configured Scheduler environment for local and packaged SSH checks with synthetic coordinates.
 
 ### Designer 0.16 · Long-loop sampling
 
