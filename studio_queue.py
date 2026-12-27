@@ -231,7 +231,7 @@ def submit(req, *, designer=None, campaign=None):
                 raise ValueError('Designer jobs require a held submission.')
             existing=studio_link.find(c,designer['key'])
             if existing and existing['state'] not in studio_link.RETRY:
-                return {'id':existing['id']}
+                return {'id':existing['id'],'created':False}
         seq=c.execute('SELECT COALESCE(MAX(seq),0)+1 FROM jobs').fetchone()[0]
         if req.get('edit'):
             if studio_campaigns.owned(c,req['edit']):
@@ -255,12 +255,17 @@ def submit(req, *, designer=None, campaign=None):
         if p.get('peptide') and p.get('peptide') not in ('Prepared receptor file','Receptor folder'):
             recent=json.loads(setting(c,'recent') or '[]')
             put(c,'recent',json.dumps(([p['peptide']]+[x for x in recent if x!=p['peptide']])[:12]))
+    # A submission receipt is the only authority for undo. A matched snapshot
+    # or an edit belongs to the original submitter, even while still held.
+    receipt={'id':key}
+    if designer is not None or req.get('receipt') is True:
+        receipt['created']=not bool(req.get('edit'))
     if state=='Queued' and campaign is None:
         try:
             wake()
         except OSError as exc:
-            return {'id':key,'warning':f'Task saved. Background startup failed ({exc}). The scheduler will retry automatically.'}
-    return {'id':key}
+            receipt['warning']=f'Task saved. Background startup failed ({exc}). The scheduler will retry automatically.'
+    return receipt
 
 
 def change(action,key,confirm=False):

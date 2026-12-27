@@ -242,7 +242,7 @@ def request(q,req):
     result=q.submit(dict(kind=screen.SEARCH,name=name,hold=True,target=req.get('target','local'),params=params),
                     designer=dict(data,snapshot=sha(raw)))
     with q.db() as c:
-        return _summary(link.one(c,result['id']))
+        return link.submission(req,_summary(link.one(c,result['id'])),result)
 
 
 def _coordinates(block):

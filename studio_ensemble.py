@@ -453,15 +453,15 @@ def variant(q,req):
         source=link.one(c,other)
         key=link.signature(source,'ensemble',dict(settings,measurements=2))
         row=link.find(c,key)
-    data=dict(id=other,token=right['token'])
+    data=dict(id=other,token=right['token'],receipt=req.get('receipt'))
     if not row or row['state'] in link.RETRY:
         if req['action']=='match':
             return dict(state='New',replicas=len(right['runs']))
         return request(q,dict(data,action='submit',settings=settings,target=req.get('target','local')))
     if row['state']!='Complete':
-        return link.details(q,row,False)
+        return link.submission(req,link.details(q,row,False))
     result=request(q,dict(data,action='result',job=row['id']))
-    return dict(state='Complete',id=row['id'],result=result)
+    return link.submission(req,dict(state='Complete',id=row['id'],result=result))
 
 
 def request(q,req):
@@ -521,4 +521,4 @@ def request(q,req):
     response=q.submit(dict(kind=TASK,name=name,hold=True,target=req.get('target','local'),params=p),
                       designer=dict(info,snapshot=sha(raw)))
     with q.db() as c:
-        return link.details(q,link.one(c,response['id']),False)
+        return link.submission(req,link.details(q,link.one(c,response['id']),False),response)

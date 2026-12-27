@@ -149,4 +149,4 @@ def request(q,req):
     result=q.submit(dict(kind=TASK,name=name,hold=True,target=req.get('target','local'),params=params),
                     designer=dict(data,snapshot=sha(payload)))
     with q.db() as c:
-        return summary(link.one(c,result['id']))
+        return link.submission(req,summary(link.one(c,result['id'])),result)

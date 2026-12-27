@@ -230,6 +230,13 @@ def details(q,row,report=True):
     return result
 
 
+def submission(req,result,receipt=None):
+    """Only the submitting client can request a new-task receipt, never history."""
+    if req.get('receipt') is True and req['action'] in ('submit','pair'):
+        result['created']=bool(receipt and receipt.get('created') is True and receipt.get('id')==result['id'])
+    return result
+
+
 def execute(q,req):
     validate(req)
     with q.db() as c:
@@ -251,7 +258,7 @@ def execute(q,req):
         else:
             previous=find(c,key)
     if previous and (req['action']=='status' or previous['state'] not in RETRY):
-        return details(q,previous)
+        return submission(req,details(q,previous))
     if req['action']=='status':
         return dict(state='Not submitted',key=key,kind=kind,settings=opts,digest=req['digest'],revision=req['revision'])
     folder=q.HOME/'designer-inputs'/key
@@ -279,7 +286,7 @@ def execute(q,req):
                            fastest=req.get('fastest',False),params=params),
                       designer=dict(req,key=key,snapshot=sha(manifest)))
     with q.db() as c:
-        return details(q,one(c,response['id']))
+        return submission(req,details(q,one(c,response['id'])),response)
 
 
 def before(q,job,params):
