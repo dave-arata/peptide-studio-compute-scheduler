@@ -218,6 +218,8 @@ def payload(task):
     if typ in ('analysis_loops','analysis_variants'):
         if typ=='analysis_loops':
             files.update({'studio_loops.py':ROOT/'studio_loops.py','studio_loop_model.py':ROOT/'studio_loop_model.py'})
+            if 'ranking' in json.loads(Path(p['batch']).read_bytes())['settings']:
+                files['studio_loop_rank.py']=ROOT/'studio_loop_rank.py'
         files.update({'studio_variants.py':ROOT/'studio_variants.py','studio_surface.py':ROOT/'studio_surface.py',
                       'input.pdb':Path(p['peptide']),'batch.json':Path(p['batch'])})
         p.update(peptide='input.pdb',batch='batch.json')

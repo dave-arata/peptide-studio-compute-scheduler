@@ -112,12 +112,17 @@ class LoopTests(unittest.TestCase):
         self.opts.update(method=loops.MULTI,repeats=3)
         self._packaged_ssh_worker()
 
+    def test_ranked_packaged_ssh_worker(self):
+        self.opts.update(method=loops.MULTI,repeats=3,ranking=loops.CONSENSUS)
+        self._packaged_ssh_worker()
+
     def _package(self):
         self.assertEqual(q.protocols.menu(q.catalog())[loops.TASK]['resource'],'cpu')
         self.assertIn(loops.TASK,devices.REMOTE)
         row,params,out=self.submit('auto')
         request,files=studio_ssh.payload(dict(kind=loops.TASK,params=params))
         self.assertEqual(request['params'],dict(peptide='input.pdb',batch='batch.json'))
+        self.assertEqual('studio_loop_rank.py' in files,'ranking' in self.opts)
         stage=self.root/'jobs'/'test'
         stage.mkdir(parents=True)
         for name,path in files.items():shutil.copyfile(path,stage/name)
@@ -152,7 +157,12 @@ class LoopTests(unittest.TestCase):
     def test_multi_bounds_and_legacy(self):
         plan=dict(self.opts,method=loops.MULTI,repeats=3)
         link.validate(dict(self.req,settings=plan))
+        ranked=dict(plan,ranking=loops.CONSENSUS)
+        for count in (3,5):
+            link.validate(dict(self.req,settings=dict(ranked,repeats=count)))
         for opts in [dict(self.opts,method=loops.MULTI),dict(self.opts,repeats=1),
+                     dict(self.opts,ranking=loops.CONSENSUS),dict(ranked,repeats=1),
+                     dict(plan,ranking=True),dict(plan,ranking='unknown'),dict(plan,ranking=None),
                      dict(plan,method=loops.METHOD),dict(plan,repeats=True),dict(plan,repeats=2),
                      dict(plan,repeats=3.0),dict(plan,repeats=5,attempts=820),
                      dict(plan,attempts=1366),dict(plan,extra=0)]:
@@ -236,6 +246,107 @@ class LoopTests(unittest.TestCase):
         self.assertIn('0 of 3 seeds',(out/'report.txt').read_text())
         self.assertEqual((out/'loops.csv').read_text().count(',Failed,'),3)
         self.assertFalse((out/'design-result.json').exists())
+
+    def test_worker_consensus_keeps_the_exact_unranked_guided_pool(self):
+        import studio_loop_rank
+        self.opts.update(method=loops.MULTI,repeats=3)
+        original,inputs,folder=self.submit()
+        with redirect_stdout(StringIO()):loops.run(loops.TASK,inputs,folder)
+        baseline=json.loads((folder/'design-result.json').read_bytes())
+        self.assertNotIn('ranking',baseline)
+        self.assertNotIn('consensus_rank',(folder/'loops.csv').read_text())
+        self.opts.update(ranking=loops.CONSENSUS)
+        row,params,out=self.submit()
+        self.assertNotEqual(original['id'],row['id'])
+        with patch.object(studio_loop_rank,'rank',wraps=studio_loop_rank.rank) as ranker:
+            log=StringIO()
+            with redirect_stdout(log):loops.run(loops.TASK,params,out)
+            progress=[int(s.split()[1]) for s in log.getvalue().splitlines() if s.startswith('PROGRESS ')]
+            self.assertEqual(progress,sorted(progress))
+            self.assertEqual(progress[-1],100)
+            self.assertIn('Ranking retained models',log.getvalue())
+            result=out/'design-result.json'
+            data=json.loads(result.read_bytes())
+            self.assertEqual(data['models'],baseline['models'])
+            self.assertEqual(data['runs'],baseline['runs'])
+            # Exercise the complete read path. Only the worker may run the ranker.
+            link.after(q,link.before(q,row['id'],params),params,out)
+            with q.db(True) as c:
+                q.setstate(c,row['id'],'Complete','')
+            self.assertEqual(link.execute(q,dict(self.req,action='status'))['payload'],data)
+            self.assertEqual(ranker.call_count,1)
+        contenders={(r['seed'],i) for r in data['runs'] for i in range(1,len(r['models'])+1)}
+        self.assertEqual({(r['seed'],r['rank']) for r in data['ranking']},contenders)
+        with (out/'loops.csv').open(encoding='utf8') as f:
+            rows=list(csv.DictReader(f))
+        self.assertEqual(len(rows),len(contenders))
+        self.assertIn('Consensus first choice',(out/'report.txt').read_text())
+        for i,record in enumerate(sorted(rows,key=lambda r:int(r['consensus_rank'])),1):
+            entry=data['ranking'][i-1]
+            self.assertEqual(int(record['consensus_rank']),i)
+            self.assertEqual(int(record['seed']),entry['seed'])
+            self.assertEqual(int(record['rank']),entry['rank'])
+            self.assertEqual(float(record['consensus_score']),entry['score'])
+            self.assertEqual(int(record['other_seeds_within_2A']),entry['support'])
+            self.assertEqual(int(record['other_successful_seeds']),2)
+            self.assertEqual(float(record['nearest_per_seed_CA_RMS_A']),entry['distance'])
+        for damage in [lambda d:d.pop('ranking'),lambda d:d.update(ranking='bad'),
+                       lambda d:d['ranking'].pop(),lambda d:d['ranking'].reverse(),
+                       lambda d:d['ranking'].__setitem__(1,d['ranking'][0]),
+                       lambda d:d['ranking'][0].update(extra='bad'),
+                       lambda d:d['ranking'][0].update(seed=-1),
+                       lambda d:d['ranking'][0].update(rank=0),
+                       lambda d:d['ranking'][0].update(rank=True),
+                       lambda d:d['ranking'][0].update(support=False),
+                       lambda d:d['ranking'][0].update(score=-0.1),
+                       lambda d:d['ranking'][0].update(score='0'),
+                       lambda d:d['ranking'][0].update(score=float('nan')),
+                       lambda d:d['ranking'][0].update(distance=float('inf')),
+                       lambda d:d['ranking'][0].update(distance=d['ranking'][0]['distance']+.01),
+                       lambda d:d['ranking'][0].update(support=(d['ranking'][0]['support']+1)%3)]:
+            bad=deepcopy(data)
+            damage(bad)
+            with self.assertRaises(ValueError):loops.verify(json.dumps(bad).encode(),self.req,self.raw)
+
+    def test_consensus_needs_two_successful_seeds(self):
+        self.opts.update(method=loops.MULTI,repeats=3,ranking=loops.CONSENSUS)
+        row,params,out=self.submit()
+        models=engine.predict(self.raw,self.opts)
+        error=ValueError('No closure.')
+        with patch.object(engine,'predict',side_effect=[error,models,error]):
+            with redirect_stdout(StringIO()):loops.run(loops.TASK,params,out)
+        data=loops.verify((out/'design-result.json').read_bytes(),self.req,self.raw)
+        self.assertEqual(data['ranking'],[])
+        self.assertEqual(data['models'],models)
+        self.assertIn('Consensus unavailable',(out/'report.txt').read_text())
+        with (out/'loops.csv').open(encoding='utf8') as f:
+            records=list(csv.DictReader(f))
+        self.assertEqual(len(records),len(models)+2)
+        self.assertTrue(all(not r['consensus_rank'] and None not in r for r in records))
+        with patch.object(engine,'predict',side_effect=error):
+            failed=self.root/'failed'
+            failed.mkdir()
+            with redirect_stdout(StringIO()),self.assertRaisesRegex(ValueError,'All 3 loop searches failed'):
+                loops.run(loops.TASK,params,failed)
+            self.assertIn('Consensus unavailable',(failed/'report.txt').read_text())
+            self.assertFalse((failed/'design-result.json').exists())
+
+    def test_consensus_excludes_unsuccessful_seeds_and_keeps_seed_wrap(self):
+        self.opts.update(method=loops.MULTI,repeats=5,ranking=loops.CONSENSUS,seed=2**31-1)
+        row,params,out=self.submit()
+        models=engine.predict(self.raw,dict(self.opts,seed=13))
+        error=ValueError('No closure.')
+        with patch.object(engine,'predict',side_effect=[models,error,error,models,error]):
+            with redirect_stdout(StringIO()):loops.run(loops.TASK,params,out)
+        data=loops.verify((out/'design-result.json').read_bytes(),self.req,self.raw)
+        self.assertEqual({r['seed'] for r in data['ranking']},{2,2**31-1})
+        self.assertEqual(len(data['ranking']),2*len(models))
+        self.assertTrue(all(r['support']==1 and r['distance']<1e-8 for r in data['ranking']))
+        self.assertEqual(data['ranking'][0]['seed'],2)
+        with (out/'loops.csv').open(encoding='utf8') as f:
+            records=list(csv.DictReader(f))
+        self.assertTrue(all(None not in r and (bool(r['consensus_rank'])==(r['run_status']=='Complete'))
+                            for r in records))
 
     def test_mismatched_engine_never_claims_a_new_method(self):
         self.opts.update(method=loops.MULTI,repeats=1)

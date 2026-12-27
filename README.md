@@ -48,6 +48,14 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
+### Designer 0.15 · Cross-run loop ranking
+
+Choose **Rank models across runs** for a three- or five-seed Guided loop task in [Designer](https://github.com/dave-arata/peptide-studio-designer). The held local or SSH CPU job scores the combined candidate pool after sampling. It preserves the original geometry scores and model order. Existing plans with no ranking field keep their previous behavior. The same input PDB and batch.json can also be used in the standalone task editor.
+
+The optional ranking field in settings is **consensus-v1**. The worker considers protein contacts, per-residue geometry penalty, distance to the nearest candidate in every other successful seed, and severe clashes. Lower scores are preferred within a job. A supporting seed has a Cα trace within 2 Å. A low distance can coexist with high experimental error.
+
+With at least two successful seeds, design-result.json includes the ordered seed and model references, score, support count and RMS of nearest distances. With just one, the ranking is empty and the surviving models remain available. The CSV preserves within-seed ranks and adds consensus columns. The report identifies the overall first choice. [Long-loop comparison and limitations](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/rank-validation.md).
+
 ### Designer 0.14 · Guided loop search and seed comparisons
 
 Choose **Tools → Predict loop conformations** in [Designer](https://github.com/dave-arata/peptide-studio-designer), then **CDR-H3** or a selected segment. Guided searches mix hairpin and ordinary starts where the flanks allow it. The worker revisits side-chain packing if a refined structure still has a close overlap. Classic plans and prior results remain readable.
@@ -62,7 +70,7 @@ Start from a CDR in Designer or a contiguous selection of 2–18 internal protei
 
 The worker samples trans-peptide backbones between fixed anchors, fits side chains jointly, and filters for distinct solutions. On success it writes design-result.json, loops.csv and report.txt. The output contains candidate coordinates and geometric penalties. It cannot determine affinity, rank biological activity or assign calibrated confidence. See [results and experimental controls](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/loop-validation.md).
 
-Run `python -B -m unittest test_loop_model test_loops` in the configured environment to test masked coordinates, packing, output validation and equivalence between local and packaged SSH workers. These tests use disposable local workspaces.
+Run `python -B -m unittest test_loop_model test_loops test_loop_rank` in the configured environment to test masked coordinates, packing, output validation and equivalence between local and packaged SSH workers. These tests use disposable local workspaces.
 
 ### Designer 0.12 and Investigator 0.2
 

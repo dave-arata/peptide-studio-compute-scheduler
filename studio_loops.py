@@ -11,22 +11,24 @@ from studio_variants import SIDE, encoded, number, sha
 TASK='analysis_loops'
 METHOD='anchored-loop-v1'
 MULTI='anchored-loop-v2'
+CONSENSUS='consensus-v1'
 BACKBONE={'N','CA','C','O'}
 
 
 def specs():
     return [dict(id=TASK,title='Predict loop conformations',resource='cpu',env='main',
-        description='Generate one or more seeded ensembles for an observed loop with fixed anchors. Select a CDR in Designer or reuse its saved plan and matching PDB. Geometric ranking only.',
+        description='Predict an observed loop between fixed anchors. Designer can request a consensus ranking across three or five independent seeds. Select a CDR there or reuse a saved plan and matching PDB.',
         fields=[
             dict(key='peptide',label='Parent structure',kind='peptide',default='',allowPdb=True,models=True,
                  options=[],help='Use the exact parent PDB from a Designer loop prediction.'),
             dict(key='batch',label='Loop plan JSON',kind='file',default='',
-                 help='Use batch.json from the same frozen job. Plans specify templates, starts per seed, seed and optional repetitions.')])]
+                 help='Use batch.json from the same frozen job. It specifies templates, starts per seed, seed, and optional repetitions and ranking.')])]
 
 
 def settings(opts):
     keys={'sites','seed','attempts','keep'}
-    if not isinstance(opts,dict) or set(opts) not in (keys,keys|{'method','repeats'}):
+    guided=keys|{'method','repeats'}
+    if not isinstance(opts,dict) or set(opts) not in (keys,guided,guided|{'ranking'}):
         raise ValueError('Expected loop sites, seed, attempt count and ensemble size.')
     for key,lo,hi in [('seed',0,2147483647),('attempts',16,4096),('keep',1,20)]:
         if type(opts[key])!=int or not lo<=opts[key]<=hi:
@@ -38,6 +40,8 @@ def settings(opts):
             raise ValueError('Choose the supported loop method and 1, 3 or 5 seeds.')
         if opts['attempts']*opts['repeats']>4096:
             raise ValueError('Reduce starts per seed or repetitions to at most 4,096 total starts.')
+        if 'ranking' in opts and (opts['ranking']!=CONSENSUS or opts['repeats']<3):
+            raise ValueError('Consensus ranking requires three or five guided seeds.')
     if not isinstance(opts['sites'],list) or not 2<=len(opts['sites'])<=18:
         raise ValueError('Select a loop of 2 to 18 residues.')
     prev=None
@@ -160,6 +164,7 @@ def verify(blob,manifest,parent_raw=None):
     data=json.loads(blob)
     keys={'method','units','digest','settings','models'}
     if multiple:keys.add('runs')
+    if 'ranking' in opts:keys.add('ranking')
     if (not isinstance(data,dict) or set(data)!=keys or
             data['method']!=opts.get('method',METHOD) or data['units']!='angstrom' or data['digest']!=manifest['digest'] or
             encoded(data['settings'])!=encoded(opts) or not isinstance(data['models'],list) or
@@ -191,6 +196,8 @@ def verify(blob,manifest,parent_raw=None):
         if first is None:first=run['models']
     if first is None or encoded(first)!=encoded(data['models']):
         raise ValueError('The default results must match the first successful seed.')
+    if 'ranking' in opts:
+        _verify_ranking(runs,data['ranking'])
     return data
 
 
@@ -249,7 +256,36 @@ def _rms(a,b):
                          for i,j in zip(a['sites'],b['sites']))/len(a['sites']))
 
 
-def _reports(out,opts,digest,runs):
+def _verify_ranking(runs,ranking):
+    """Validate references and distance summaries without running the ranker again."""
+    successful={r['seed']:r['models'] for r in runs if r['models']}
+    expected={(seed,i) for seed,models in successful.items() for i in range(1,len(models)+1)}
+    count=len(expected) if len(successful)>=2 else 0
+    if not isinstance(ranking,list) or len(ranking)!=count:
+        raise ValueError('Expected exactly one consensus entry per candidate when two or more seeds succeeded.')
+    previous=None
+    for item in ranking:
+        if (not isinstance(item,dict) or set(item)!={'seed','rank','score','support','distance'} or
+                any(type(item[k])!=int for k in ('seed','rank','support')) or
+                any(not number(item[k]) or item[k]<0 for k in ('score','distance'))):
+            raise ValueError('Invalid consensus entry.')
+        key=(item['seed'],item['rank'])
+        order=(item['score'],*key)
+        if key not in expected or (previous is not None and order<previous):
+            raise ValueError('Unknown, repeated or out-of-order consensus candidate.')
+        expected.remove(key)
+        previous=order
+        seed,index=key
+        candidate=successful[seed][index-1]
+        nearest=[min(_rms(candidate,model) for model in models)
+                 for other,models in successful.items() if other!=seed]
+        distance=math.sqrt(sum(d*d for d in nearest)/len(nearest))
+        if (not math.isclose(item['distance'],distance,abs_tol=1e-8,rel_tol=1e-9) or
+                item['support']!=sum(d<=2.0 for d in nearest)):
+            raise ValueError('Consensus distances or support do not match the returned coordinates.')
+
+
+def _reports(out,opts,digest,runs,ranking=None):
     winners=[r['models'][0] for r in runs if r['models']]
     spread=[_rms(a,b) for a,b in combinations(winners,2)]
     lines=[f"{len(winners)} of {len(runs)} seeds returned models, {opts['attempts']} starts per seed.",
@@ -262,17 +298,35 @@ def _reports(out,opts,digest,runs):
     else:
         lines.append('At least two successful seeds are needed to measure between-seed spread.')
     lines.append('Spread measures repeatability only. It cannot establish experimental accuracy or binding affinity.')
+    columns=[]
+    extra={}
+    if 'ranking' in opts:
+        columns=['ranking_method','consensus_rank','consensus_score','other_seeds_within_2A',
+                 'other_successful_seeds','nearest_per_seed_CA_RMS_A']
+        if ranking:
+            top=ranking[0]
+            lines.append(f"Consensus first choice is seed {top['seed']}, model {top['rank']} "
+                         f"with score {top['score']:.4f}. {top['support']} of {len(winners)-1} other "
+                         f"successful seeds have a candidate within 2 A. Nearest-per-seed CA RMS is {top['distance']:.3f} A.")
+            lines.append("Lower consensus scores are preferred within this job. "
+                         "Original geometry ranks are preserved. Sort loops.csv by consensus_rank for the pooled order.")
+            for i,entry in enumerate(ranking,1):
+                extra[entry['seed'],entry['rank']]=[CONSENSUS,i,entry['score'],entry['support'],
+                                                   len(winners)-1,entry['distance']]
+        else:
+            lines.append('Consensus unavailable. At least two successful seeds are required.')
+    blank=[CONSENSUS]+['']*(len(columns)-1) if columns else []
     with (out/'loops.csv').open('w',encoding='utf8',newline='') as f:
         w=csv.writer(f)
         w.writerow(['rank','geometry_score','closure_A','clash_pairs','start_index','end_index',
                     'seed','attempts','requested_models','parent_sha256','method','repeats',
-                    'run_status','CA_RMSD_to_first_successful_rank1_A','failure_reason'])
+                    'run_status','CA_RMSD_to_first_successful_rank1_A','failure_reason']+columns)
         for run in runs:
             common=[opts['sites'][0]['ri'],opts['sites'][-1]['ri'],run['seed'],opts['attempts'],
                     opts['keep'],digest,MULTI,opts['repeats']]
             if run['error']:
                 lines.append(f"Seed {run['seed']} failed. {run['error']}")
-                w.writerow(['']*4+common+['Failed','','Failed. '+run['error']])
+                w.writerow(['']*4+common+['Failed','','Failed. '+run['error']]+blank)
                 continue
             top=run['models'][0]
             lines.append(f"Seed {run['seed']} retained {len(run['models'])} models. "
@@ -280,7 +334,7 @@ def _reports(out,opts,digest,runs):
                          f"CA RMSD to the first successful rank 1 of {_rms(top,winners[0]):.3f} A.")
             for rank,r in enumerate(run['models'],1):
                 w.writerow([rank,r['score'],r['closure'],r['clashes']]+common+
-                           ['Complete',_rms(r,winners[0]),''])
+                           ['Complete',_rms(r,winners[0]),'']+extra.get((run['seed'],rank),blank))
     (out/'report.txt').write_text('\n'.join(lines)+'\n',encoding='utf8')
 
 
@@ -288,14 +342,17 @@ def _repeat(raw,opts,out,predict,progress):
     runs=[]
     count=opts['repeats']
     digest=sha(raw)
+    # Consensus is a read-only pass on the exact same Guided candidate pool.
+    plan={k:v for k,v in opts.items() if k!='ranking'}
+    weight=92 if 'ranking' in opts else 98
     for i in range(count):
         seed=_seed(opts,i)
         def update(pct,message):
-            progress(1+int((i+max(0,min(100,pct))/100)*98/count),
+            progress(1+int((i+max(0,min(100,pct))/100)*weight/count),
                      f'Seed {i+1}/{count} ({seed}) · {message}')
         update(0,'Starting backbone search')
         try:
-            models=predict(raw,dict(opts,seed=seed),update)
+            models=predict(raw,dict(plan,seed=seed),update)
             if not models:raise ValueError('No models returned.')
         except ValueError as exc:
             # An individual geometric search may fail to close. Contract violations
@@ -311,9 +368,18 @@ def _repeat(raw,opts,out,predict,progress):
         # Publish the failure reports before its exception handler takes over.
         progress(99,'No seed returned a model. Failure reports saved.')
         raise ValueError(f"All {count} loop searches failed. "+runs[0]['error'])
-    result=encoded(dict(method=MULTI,units='angstrom',digest=digest,settings=opts,models=first,runs=runs))
+    data=dict(method=MULTI,units='angstrom',digest=digest,settings=opts,models=first,runs=runs)
+    if 'ranking' in opts:
+        if sum(bool(r['models']) for r in runs)>=2:
+            progress(94,'Ranking retained models across successful seeds')
+            import studio_loop_rank
+            data['ranking']=studio_loop_rank.rank(raw,opts,runs)
+        else:
+            data['ranking']=[]
+        progress(98,'Verifying consensus and original seed results')
+    result=encoded(data)
     verify(result,dict(digest=digest,settings=opts),raw)
-    _reports(out,opts,digest,runs)
+    _reports(out,opts,digest,runs,data.get('ranking'))
     (out/'design-result.json').write_bytes(result)
     progress(100,f"Loop ensembles saved · {sum(bool(r['models']) for r in runs)}/{count} seeds succeeded")
 
