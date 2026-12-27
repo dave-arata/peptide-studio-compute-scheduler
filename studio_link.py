@@ -7,10 +7,10 @@ import uuid
 from studio_topology import atoms, encoded, match_map, review, sha, verify_files
 import studio_designer as design
 
-KINDS={'variants':'analysis_variants','surface':'analysis_surface','inspect':'inspect','prepare':'md_prepare','dynamics':'md_dynamics',
+KINDS={'loops':'analysis_loops','variants':'analysis_variants','surface':'analysis_surface','inspect':'inspect','prepare':'md_prepare','dynamics':'md_dynamics',
        'relax':'design_relax','numbering':'design_numbering','ensemble':'analysis_replicas','docking':'dock_vina','partner':'partner_search'}
 RETRY=('Cancelled','Failed','Interrupted')
-FIELDS={'variants':{'cutoff','variants'},'surface':{'probe','points'},'inspect':{'positions','radius'},'prepare':{'chain','ph'},
+FIELDS={'loops':{'sites','attempts','keep','seed'},'variants':{'cutoff','variants'},'surface':{'probe','points'},'inspect':{'positions','radius'},'prepare':{'chain','ph'},
         'dynamics':{'chain','ph','review','platform','production_ns','eq_ps','temp','replicas','interval','seed'},
         'numbering':set(),'relax':{'ri'}}
 JOIN='SELECT j.*,d.* FROM designer_links d JOIN jobs j ON d.id=j.id '
@@ -48,6 +48,9 @@ def validate(req):
         x=opts[field]
         if type(x) not in ((int,) if integer else (int,float)) or not math.isfinite(x) or not lo<=x<=hi:
             raise ValueError(f'Choose {field} between {lo} and {hi}.')
+    if k=='loops':
+        import studio_loops
+        studio_loops.settings(opts)
     if k=='variants':
         import studio_variants
         studio_variants.settings(opts)
@@ -90,10 +93,10 @@ def signature(req,kind,settings):
 
 
 def check(row,params):
-    if row['tool']=='variants':
+    if row['tool'] in ('loops','variants'):
         expected=encoded(dict(digest=row['digest'],settings=json.loads(row['settings'])))
         if Path(params['batch']).read_bytes()!=expected:
-            raise ValueError('The frozen variant batch has changed.')
+            raise ValueError('The frozen '+('loop plan' if row['tool']=='loops' else 'variant batch')+' has changed.')
     if (KINDS[row['tool']]!=row['kind'] or sha(encoded(params))!=row['frozen']
             or (row['tool']!='ensemble' and sha(Path(params['peptide']).read_bytes())!=row['digest'])):
         raise ValueError('The frozen structure or settings changed. The task cannot be used.')
@@ -127,7 +130,7 @@ def parameters(q,req,source):
     if kind in ('prepare','dynamics'):
         design.require_openmm(kind=='prepare')
     p=dict(peptide=str(source))
-    if kind=='variants':p['batch']=str(source.parent/'batch.json')
+    if kind in ('loops','variants'):p['batch']=str(source.parent/'batch.json')
     if kind=='surface':p.update(opts)
     if kind=='inspect':
         p.update(chain='',**opts)
@@ -179,7 +182,11 @@ def details(q,row,report=True):
         return result
     out=q.folder(row)
     raw=artifact(row,out)
-    if kind=='variants':
+    if kind=='loops':
+        import studio_loops
+        result['payload']=studio_loops.verify(raw,snapshot(q,row),Path(json.loads(row['params'])['peptide']).read_bytes())
+        result['report']='Loop ensemble saved in '+str(out/'loops.csv')
+    elif kind=='variants':
         import studio_variants
         result['payload']=studio_variants.verify(raw,snapshot(q,row))
         result['report']='Variant contacts saved in '+str(out/'variants.csv')
@@ -225,12 +232,12 @@ def execute(q,req):
     folder.mkdir(parents=True,exist_ok=True)
     source=folder/'structure.pdb'
     # Compare the precise coordinates to the PDB-rounded copy before accepting it.
-    if kind in ('prepare','dynamics','relax','numbering','variants'):
+    if kind in ('prepare','dynamics','relax','numbering','variants','loops'):
         match_map(list(atoms(req['pdb'])),req['atoms'])
     manifest=encoded(dict(format='designer-task',version=2,units='angstrom',key=key,
                           **{k:req[k] for k in ('digest','identity','revision','kind','settings','atoms')}))
     inputs=[(source,req['pdb'].encode()),(folder/'manifest.json',manifest)]
-    if kind=='variants':
+    if kind in ('loops','variants'):
         inputs.append((folder/'batch.json',encoded(dict(digest=req['digest'],settings=opts))))
     for path,blob in inputs:
         if path.exists():
@@ -284,6 +291,9 @@ def after(q,row,params,out):
     if kind=='prepare':
         path.write_bytes(encoded(review(out,data,row['digest'],row['request'])))
     raw=path.read_bytes()
+    if kind=='loops':
+        import studio_loops
+        studio_loops.verify(raw,data,Path(params['peptide']).read_bytes())
     if kind=='variants':
         import studio_variants
         studio_variants.verify(raw,data)

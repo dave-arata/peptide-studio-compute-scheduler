@@ -1,0 +1,115 @@
+"""Independent synthetic coordinates and loop ensemble regression tests."""
+import itertools
+import math
+import unittest
+
+import numpy as np
+import studio_loop_model as loops
+
+# Synthetic helix from Designer's buildPeptide('AAAAAAAA'), in angstroms.
+HELIX = [
+    [[-1.458,0,0],[0,0,0],[0.551,1.422,0],[1.452,1.749,0.773],[0.502,-0.793,-1.212]],
+    [[0.005,2.263,-0.872],[0.441,3.65,-0.974],[0.31,4.37,0.364],[1.231,5.059,0.802],[-0.372,4.353,-2.067]],
+    [[-0.84,4.205,1.008],[-1.094,4.838,2.297],[-0.037,4.443,3.323],[0.503,5.294,4.03],[-2.501,4.461,2.773]],
+    [[0.253,3.149,3.398],[1.246,2.639,4.337],[2.599,3.309,4.126],[3.243,3.745,5.081],[1.347,1.118,4.184]],
+    [[3.026,3.388,2.87],[4.303,4.005,2.531],[4.372,5.442,3.035],[5.362,5.851,3.64],[4.508,3.935,1.014]],
+    [[3.313,6.204,2.781],[3.251,7.597,3.208],[3.441,7.721,4.716],[4.216,8.553,5.187],[1.914,8.2,2.763]],
+    [[2.729,6.887,5.467],[2.818,6.902,6.922],[4.254,6.685,7.389],[4.751,7.406,8.254],[1.879,5.834,7.493]],
+    [[4.914,5.687,6.812],[6.293,5.373,7.167],[7.202,6.581,6.968],[8.006,6.915,7.839],[6.766,4.176,6.335]],
+]
+NAMES = ['N', 'CA', 'C', 'O', 'CB']
+
+
+def chain():
+    lines = []
+    for i, row in enumerate(HELIX):
+        for name, (x, y, z) in zip(NAMES, row):
+            lines.append(f'ATOM  {len(lines)+1:5d} {(" "+name):4s} ALA A{i+1:4d}    '
+                         f'{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {name[0]:>2s}')
+    sites = [dict(ri=i, atoms=[dict(name=k, element=k[0], x=x, y=y, z=z)
+                               for k, (x, y, z) in zip(NAMES, HELIX[0])])
+             for i in range(1, 7)]
+    opts = dict(seed=13, attempts=32, keep=3, sites=sites)
+    return ('\n'.join(lines)+'\nEND\n').encode(), opts
+
+
+class LoopModelTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.raw, cls.options = chain()
+        cls.events = []
+        cls.models = loops.predict(cls.raw, cls.options, lambda n,s: cls.events.append((n,s)))
+
+    def test_predictions_are_independent_of_hidden_coordinates(self):
+        # Deliberately scramble each held-out residue with different offsets.
+        lines = self.raw.decode().splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith('ATOM') and 2 <= int(line[22:26]) <= 7:
+                lines[i] = line[:30] + f'{100+i:8.3f}{-i:8.3f}{i/3:8.3f}' + line[54:]
+        withheld = '\n'.join(lines).encode()
+        self.assertNotEqual(withheld, self.raw.rstrip())
+        self.assertEqual(self.models, loops.predict(withheld, self.options))
+        self.assertEqual(self.models, loops.predict(self.raw, self.options))
+
+    def test_bonds_anchors_distinctness_and_sort_order(self):
+        self.assertEqual(len(self.models), 3)
+        self.assertGreater(len(self.events), 2)
+        self.assertEqual(self.events, sorted(self.events, key=lambda event:event[0]))
+        self.assertEqual(self.models, sorted(self.models, key=lambda m:m['score']))
+        traces = []
+        for candidate in self.models:
+            self.assertTrue(math.isfinite(candidate['score']))
+            self.assertLessEqual(candidate['closure'], .04)
+            self.assertEqual([s['ri'] for s in candidate['sites']], list(range(1, 7)))
+            residues = [s['positions'] for s in candidate['sites']]
+            prior_c = HELIX[0][2]
+            for r in residues:
+                self.assertEqual(set(r), set(NAMES))
+                for a, b, bond in [('N', 'CA', 1.458), ('CA', 'C', 1.525),
+                                   ('C', 'O', 1.231), ('CA', 'CB', 1.533)]:
+                    self.assertAlmostEqual(math.dist(r[a], r[b]), bond, delta=.01)
+                self.assertAlmostEqual(math.dist(prior_c, r['N']), 1.329, delta=.001)
+                prior_c = r['C']
+            self.assertAlmostEqual(math.dist(prior_c, HELIX[-1][0]), 1.329, delta=.057)
+            traces.append(np.array([r['CA'] for r in residues]))
+        for a, b in itertools.combinations(traces, 2):
+            self.assertGreaterEqual(np.sqrt(np.sum((a-b)**2)/len(a)), .5)
+
+    def test_invalid_settings_and_anchor_rejected(self):
+        for values in [dict(attempts=5), dict(seed=-1), dict(keep=30), dict(sites=[]),
+                       dict(sites=self.options['sites'][::2])]:
+            with self.assertRaises(ValueError):
+                loops.predict(self.raw, {**self.options, **values})
+        bad = self.raw.replace(b'   6.293', b' 106.293')
+        with self.assertRaisesRegex(ValueError, 'anchor'):
+            loops.predict(bad, self.options)
+
+    def test_joint_rotamer_search_matches_exhaustive_selection(self):
+        # Place an obstacle at one orientation of a terminal oxygen. Independent
+        # exhaustive assignment enumerates all 3**3 paths through these sites.
+        template = {name:np.array(xyz) for name, xyz in zip(NAMES, HELIX[0])}
+        template['OG'] = np.array([1.859, -.412, -1.443])
+        rotamers = loops._local_template('SER', template)
+        main = np.array(HELIX[1:4])[:, :4]
+        choices = [loops._map(rotamers, frame)[1] for frame in main]
+        obstacle = choices[0][0, -1]
+        static = np.array([obstacle]), np.array(['C']), np.array([-3])
+        score, clashes, _, indices = loops._pack(main, [rotamers]*3, static)
+        names = rotamers[0]
+        near = loops._near_bond(names, names)
+        def penalties(picks):
+            conf = [options[p] for options, p in zip(choices, picks)]
+            distances = [math.dist(a, obstacle) for residue in conf for a in residue]
+            for i, j in itertools.combinations(range(3), 2):
+                distances.extend(math.dist(a, b) for x, a in enumerate(conf[i])
+                                 for y, b in enumerate(conf[j]) if j > i+1 or not near[x, y])
+            count = sum(d < 2. for d in distances)
+            return sum(18*max(0., 2.85-d)**2 for d in distances) + 80*count, count
+        expected, count = min(penalties(k) for k in itertools.product(range(3), repeat=3))
+        self.assertAlmostEqual(score, expected)
+        self.assertEqual(clashes, count)
+        self.assertNotEqual(indices[0], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

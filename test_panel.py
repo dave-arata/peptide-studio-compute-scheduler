@@ -24,6 +24,17 @@ def status(**overrides):
 
 
 class Display(unittest.TestCase):
+    def test_completed_job_access_without_monitor(self):
+        import studio_bridge
+        item=dict(id='d'*32,name='Loop prediction',title='Predict loop conformations',
+                  state='Complete',finished=True,stamp='12:00',updated=21)
+        view=dict(items=[item,dict(item,id='b'*32,state='Running',finished=False)])
+        with patch.object(studio_bridge,'desktop_data',side_effect=OSError(),create=True), \
+             patch.object(q,'view',return_value=view):
+            history=panel._records(panel._snapshot(q),'history')
+        self.assertEqual([r['sourceId'] for r in history],['job:'+item['id']])
+        self.assertFalse(history[0]['canOpen'])
+
     def test_host_identity_and_rate(self):
         rows=panel._fleet([source('auto'),source('local'),source('node'),source('colab',None)],
               [status()], [status(id='campaign-0',host='local',state='Complete',rate=None)],

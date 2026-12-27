@@ -107,7 +107,7 @@ def start(r,d):
         python,script=devices.SSH_PY,'studio_ssh.py'
         (out/'target.json').write_text(json.dumps(devices.safe_fields(d)),encoding='utf-8')
         with (out/'task.log').open('ab') as log:
-            if r['kind'] in ('inspect','design_relax','analysis_replicas','analysis_surface','analysis_variants','analysis_volume','partner_search','md_prepare','md_dynamics'):
+            if r['kind'] in ('inspect','design_relax','analysis_replicas','analysis_surface','analysis_variants','analysis_loops','analysis_volume','partner_search','md_prepare','md_dynamics'):
                 python,script=q.PY['main'],'studio_transfer.py'
             proc=sp.Popen([str(python),'-X','utf8','-B','-u',str(q.ROOT/script),'run',str(out.resolve())],
                           cwd=q.ROOT,env=env,stdout=log,stderr=log,stdin=sp.DEVNULL,

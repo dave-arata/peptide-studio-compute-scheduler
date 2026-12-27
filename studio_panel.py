@@ -47,7 +47,17 @@ def _snapshot(q):
     except (OSError,ValueError,TypeError,KeyError,RuntimeError):
         # A status file can temporarily be unreadable. Keep the queue usable.
         view=q.view()
-        return dict(queue=view,history=[],backups=[],note='Waiting for the next status update.',
+        # Completed jobs stay reachable from Designer even if the optional
+        # aggregate monitor has not written a status file yet.
+        history=[]
+        for row in sorted(view.get('items',[]),key=lambda j:j.get('updated',0),reverse=True):
+            if not row.get('finished'):
+                continue
+            folder=row.get('folder')
+            history.append(dict(sourceId='job:'+row['id'],title=row.get('name',''),
+                taskType=row.get('title',''),state=row.get('state',''),stamp=row.get('stamp',''),
+                detail=row.get('message',''),path=folder if folder and Path(folder).is_dir() else ''))
+        return dict(queue=view,history=history,backups=[],note='Waiting for the next status update.',
                     free=shutil.disk_usage(q.ROOT).free/1024**3,updated=time.strftime('%H:%M:%S'))
 
 

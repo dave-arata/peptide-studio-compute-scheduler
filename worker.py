@@ -105,6 +105,8 @@ def run():
             import studio_structure as engine
         elif kind=='analysis_volume':
             import studio_volume as engine
+        elif kind=='analysis_loops':
+            import studio_loops as engine
         elif kind=='analysis_variants':
             import studio_variants as engine
         elif kind=='analysis_surface':
