@@ -48,6 +48,12 @@ In [Designer](https://github.com/dave-arata/peptide-studio-designer) 0.5 or late
 
 The Designer bridge stores revision-specific task links in the local queue database. It never releases a job automatically. The two CPU design tasks are also available directly through **Add task → Design**.
 
+### Designer 0.16 · Long-loop sampling
+
+In **Designer → Tools → Predict loop conformations**, choose Long-loop. Review the start count, seed list and ranking before releasing the held job. Eligible segments have 12–18 residues, a Cys and Trp on either side with the required atoms, a well-defined anchor frame and a 4.5–7.5 Å anchor Cα separation. Other selections use the Guided algorithm. The worker accepts **anchored-loop-v3** on local and SSH CPUs and keeps older methods available. The optional consensus-v1 ranking is unchanged. This CPU task does not allocate a Colab GPU.
+
+[Review the nine-case test](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/sampling-validation.md) for retained-model and first-pick errors. No model in this set was within 2 Å of its reference. [See the suite roadmap](https://github.com/dave-arata/peptide-studio-designer/blob/main/SUITE-ROADMAP.md) for the distinction between the shared queue, research campaigns and Investigator projects.
+
 ### Designer 0.15 · Cross-run loop ranking
 
 Choose **Rank models across runs** for a three- or five-seed Guided loop task in [Designer](https://github.com/dave-arata/peptide-studio-designer). The held local or SSH CPU job scores the combined candidate pool after sampling. It preserves the original geometry scores and model order. Existing plans with no ranking field keep their previous behavior. The same input PDB and batch.json can also be used in the standalone task editor.

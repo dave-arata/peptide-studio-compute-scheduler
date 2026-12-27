@@ -20,11 +20,20 @@ HELIX = [
 NAMES = ['N', 'CA', 'C', 'O', 'CB']
 
 
-def chain(rows=HELIX):
+def chain(rows=HELIX, marker_atoms=False):
     lines = []
     for i, row in enumerate(rows):
-        for name, (x, y, z) in zip(NAMES, row):
-            lines.append(f'ATOM  {len(lines)+1:5d} {(" "+name):4s} ALA A{i+1:4d}    '
+        res, atoms = 'ALA', dict(zip(NAMES, row))
+        # Synthetic markers on the fixed anchors exercise H3 detection.
+        if marker_atoms and i == 0:
+            res = 'CYS'
+            atoms['SG'] = np.asarray(atoms['CB']) + [0., 0., -1.8]
+        if marker_atoms and i == len(rows)-1:
+            res = 'TRP'
+            atoms['NE1'] = np.asarray(atoms['CB']) + [2., 0., -2.]
+            atoms['CH2'] = np.asarray(atoms['CB']) + [4., -2., -2.]
+        for name, (x, y, z) in atoms.items():
+            lines.append(f'ATOM  {len(lines)+1:5d} {(" "+name):4s} {res} A{i+1:4d}    '
                          f'{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {name[0]:>2s}')
     sites = [dict(ri=i, atoms=[dict(name=k, element=k[0], x=x, y=y, z=z)
                                for k, (x, y, z) in zip(NAMES, HELIX[0])])
@@ -98,6 +107,63 @@ class LoopModelTests(unittest.TestCase):
             traces.append(np.array([r['positions']['CA'] for r in m['sites']]))
         for a, b in itertools.combinations(traces, 2):
             self.assertGreaterEqual(np.sqrt(np.sum((a-b)**2)/len(a)), .5)
+
+    def test_v3_held_out_hairpin_repeatability_closure_and_diversity(self):
+        right = np.array(HELIX[-1]) - HELIX[-1][1] + [6., 0., 0.]
+        mobile = [np.array(HELIX[1+i%5]) + [0., 0., i*4.] for i in range(16)]
+        raw, opts = chain([HELIX[0], *mobile, right], marker_atoms=True)
+        other, _ = chain([HELIX[0], *(row + [50., 3., -5.] for row in mobile), right],
+                         marker_atoms=True)
+        opts.update(method='anchored-loop-v3', attempts=16)
+        events = []
+        models = loops.predict(raw, opts, lambda n, label: events.append((n, label)))
+        self.assertNotEqual(raw, other)
+        self.assertEqual(models, loops.predict(other, opts))
+        self.assertIn('hairpin', events[0][1])
+        self.assertEqual(events, sorted(events, key=lambda event: event[0]))
+        self.assertEqual(len(models), opts['keep'])
+        self.assertEqual(models, sorted(models, key=lambda m: m['score']))
+        traces = []
+        for model in models:
+            self.assertTrue(math.isfinite(model['score']))
+            self.assertLessEqual(model['closure'], .04)
+            traces.append(np.array([r['positions']['CA'] for r in model['sites']]))
+        for a, b in itertools.combinations(traces, 2):
+            self.assertGreaterEqual(np.sqrt(np.sum((a-b)**2)/len(a)), 1.2)
+
+    def test_v3_falls_back_exactly_outside_anchor_and_length_range(self):
+        for count, distance, markers in [(11, 6., True), (12, 6., False), (13, 8., True)]:
+            with self.subTest(length=count, distance=distance, markers=markers):
+                right = np.array(HELIX[-1]) - HELIX[-1][1] + [distance, 0., 0.]
+                mobile = [np.array(HELIX[1]) + [0., 0., i*4.] for i in range(count)]
+                raw, opts = chain([HELIX[0], *mobile, right], marker_atoms=markers)
+                opts.update(attempts=16)
+                self.assertEqual(loops.predict(raw, dict(opts, method=loops.MULTI_METHOD)),
+                                 loops.predict(raw, dict(opts, method=loops.LONG_METHOD)))
+
+    def test_v3_guidance_is_frame_independent_and_preserves_proline(self):
+        left = np.array(HELIX[0])
+        right = np.array(HELIX[-1]) - HELIX[-1][1] + [6., 0., 0.]
+        def steer(n, a, b):
+            a, b = dict(zip(NAMES, a)), dict(zip(NAMES, b))
+            build = loops._kinematics(a, b, n)
+            rng = np.random.default_rng(123)
+            seq = ['ALA', 'PRO'] + ['ALA']*(n-2)
+            q = loops._guided_seeds(rng, 4, seq, True)
+            carbon = loops._anchor_carbon(b, np.full(len(q), -115*loops.RAD))
+            loops._long_starts(rng, q, seq, build, a, b, carbon)
+            self.assertTrue(np.isfinite(q).all())
+            self.assertLessEqual(np.max(np.abs(q[:, ::3])), 8*loops.RAD)
+            np.testing.assert_array_equal(q[:, 4], -65*loops.RAD)
+            frames = loops._backbones(build(q), q, seq)
+            return q, [loops._long_penalty(frame, a, b) for frame in frames]
+        for n in (12, 18):
+            with self.subTest(length=n):
+                original, penalties = steer(n, left, right)
+                # Proper rotation by 120 degrees around (1, 1, 1), plus translation.
+                rotated, moved = steer(n, left[:, [2, 0, 1]]+4., right[:, [2, 0, 1]]+4.)
+                np.testing.assert_allclose(rotated, original, atol=1.e-8)
+                np.testing.assert_allclose(moved, penalties, atol=1.e-8)
 
     def test_legacy_method_is_preserved(self):
         self.assertEqual(self.models, loops.predict(self.raw, dict(self.options, method='anchored-loop-v1')))

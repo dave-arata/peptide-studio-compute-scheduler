@@ -11,13 +11,14 @@ from studio_variants import SIDE, encoded, number, sha
 TASK='analysis_loops'
 METHOD='anchored-loop-v1'
 MULTI='anchored-loop-v2'
+LONG='anchored-loop-v3'
 CONSENSUS='consensus-v1'
 BACKBONE={'N','CA','C','O'}
 
 
 def specs():
     return [dict(id=TASK,title='Predict loop conformations',resource='cpu',env='main',
-        description='Predict an observed loop between fixed anchors. Designer can request a consensus ranking across three or five independent seeds. Select a CDR there or reuse a saved plan and matching PDB.',
+        description='Predict an observed loop between fixed anchors. Designer offers a long-loop search and optional consensus ranking across three or five independent seeds. Select a CDR there or reuse a saved plan and matching PDB.',
         fields=[
             dict(key='peptide',label='Parent structure',kind='peptide',default='',allowPdb=True,models=True,
                  options=[],help='Use the exact parent PDB from a Designer loop prediction.'),
@@ -36,12 +37,12 @@ def settings(opts):
     if opts['keep']>opts['attempts']:
         raise ValueError('Cannot keep more models than attempts.')
     if 'method' in opts:
-        if opts['method']!=MULTI or type(opts['repeats'])!=int or opts['repeats'] not in (1,3,5):
+        if opts['method'] not in (MULTI,LONG) or type(opts['repeats'])!=int or opts['repeats'] not in (1,3,5):
             raise ValueError('Choose the supported loop method and 1, 3 or 5 seeds.')
         if opts['attempts']*opts['repeats']>4096:
             raise ValueError('Reduce starts per seed or repetitions to at most 4,096 total starts.')
         if 'ranking' in opts and (opts['ranking']!=CONSENSUS or opts['repeats']<3):
-            raise ValueError('Consensus ranking requires three or five guided seeds.')
+            raise ValueError('Consensus ranking requires three or five Guided or Long-loop seeds.')
     if not isinstance(opts['sites'],list) or not 2<=len(opts['sites'])<=18:
         raise ValueError('Select a loop of 2 to 18 residues.')
     prev=None
@@ -157,7 +158,7 @@ def validate(kind,p):
 
 def verify(blob,manifest,parent_raw=None):
     opts=settings(manifest['settings'])
-    multiple=opts.get('method')==MULTI
+    multiple=opts.get('method') in (MULTI,LONG)
     # 18 residues x 14 atoms x 20 models x (5 runs + the compatibility copy).
     if len(blob)>(4_000_000 if multiple else 2_000_000):
         raise ValueError('Unexpected loop result size.')
@@ -323,7 +324,7 @@ def _reports(out,opts,digest,runs,ranking=None):
                     'run_status','CA_RMSD_to_first_successful_rank1_A','failure_reason']+columns)
         for run in runs:
             common=[opts['sites'][0]['ri'],opts['sites'][-1]['ri'],run['seed'],opts['attempts'],
-                    opts['keep'],digest,MULTI,opts['repeats']]
+                    opts['keep'],digest,opts['method'],opts['repeats']]
             if run['error']:
                 lines.append(f"Seed {run['seed']} failed. {run['error']}")
                 w.writerow(['']*4+common+['Failed','','Failed. '+run['error']]+blank)
@@ -368,7 +369,7 @@ def _repeat(raw,opts,out,predict,progress):
         # Publish the failure reports before its exception handler takes over.
         progress(99,'No seed returned a model. Failure reports saved.')
         raise ValueError(f"All {count} loop searches failed. "+runs[0]['error'])
-    data=dict(method=MULTI,units='angstrom',digest=digest,settings=opts,models=first,runs=runs)
+    data=dict(method=opts['method'],units='angstrom',digest=digest,settings=opts,models=first,runs=runs)
     if 'ranking' in opts:
         if sum(bool(r['models']) for r in runs)>=2:
             progress(94,'Ranking retained models across successful seeds')
@@ -390,8 +391,9 @@ def run(kind,p,out):
     def progress(pct,message):
         print(f'PROGRESS {pct} {message}',flush=True)
     progress(1,'Reading frozen parent and masking the selected loop')
-    if opts.get('method')==MULTI:
-        if getattr(engine,'MULTI_METHOD',None)!=MULTI:
+    if opts.get('method') in (MULTI,LONG):
+        version='LONG_METHOD' if opts['method']==LONG else 'MULTI_METHOD'
+        if getattr(engine,version,None)!=opts['method']:
             raise ValueError('Install the matching loop prediction worker for this method.')
         return _repeat(raw,opts,out,engine.predict,progress)
     models=engine.predict(raw,opts,progress)

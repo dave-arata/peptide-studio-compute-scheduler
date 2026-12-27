@@ -116,6 +116,10 @@ class LoopTests(unittest.TestCase):
         self.opts.update(method=loops.MULTI,repeats=3,ranking=loops.CONSENSUS)
         self._packaged_ssh_worker()
 
+    def test_long_loop_packaged_ssh_worker(self):
+        self.opts.update(method=loops.LONG,repeats=3,ranking=loops.CONSENSUS)
+        self._packaged_ssh_worker()
+
     def _package(self):
         self.assertEqual(q.protocols.menu(q.catalog())[loops.TASK]['resource'],'cpu')
         self.assertIn(loops.TASK,devices.REMOTE)

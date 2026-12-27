@@ -13,6 +13,7 @@ from studio_variants import SIDE
 
 RAD = math.pi / 180.
 MULTI_METHOD = 'anchored-loop-v2'
+LONG_METHOD = 'anchored-loop-v3'
 MAIN = ('N', 'CA', 'C', 'O')
 BASINS = np.array([[-63., -42.], [-125., 130.], [-73., 147.], [-79., -18.],
                    [-96., 8.], [63., 33.], [92., -6.], [-110., 85.]]) * RAD
@@ -248,6 +249,88 @@ def _stem_penalty(main, right, kink):
     return float(penalty)
 
 
+# Rounded empirical stem and reach priors, derived from the nine 0.15
+# development H3 loops. Coordinates are in a frame attached to the two
+# fixed C-alpha atoms and the left carbonyl, not in the parent PDB frame.
+_LONG_BASINS = np.array([[-149., 142.], [-90., 139.], [-104., 135.],
+                         [-101., 99.], [-93., -23.], [-130., 132.]]) * RAD
+
+
+def _long_frame(left, right):
+    across = _unit(right['CA'] - left['CA'])
+    normal = _unit(np.cross(across, left['C'] - left['CA']))
+    return np.stack([across, np.cross(normal, across), normal])
+
+
+def _long_starts(rng, q, seq, build, left, right, carbon):
+    """Steer a batch of trans-peptide starts towards sampled hairpin traces.
+
+    Keep both stems close to likely H3 basins. The apex is sampled, not
+    fixed, and can bend in either direction. Leave some guided and ordinary
+    starts to model extended or atypical stems. Final closure and packing
+    remain mandatory for every start.
+    """
+    n, count = len(seq), len(q)
+    pairs = q[:, :-1].reshape(count, n, 3)[:, :, 1:]
+    pairs[:, [0, 1, 2, -3, -2, -1]] = _LONG_BASINS + rng.normal(
+        0., np.array([6., 9., 23., 15., 9., 10.])[:, None]*RAD, (count, 6, 2))
+    pairs[:, np.asarray(seq) == 'PRO', 0] = -65*RAD
+    # Three tip targets span the outward and returning arms. Shared
+    # lateral offsets permit an off-axis loop while keeping it compact.
+    mid = n//2
+    indices = np.array([2, mid-2, mid, min(mid+2, n-5), n-4, n-2])*3 + 2
+    reach = min(21., n*1.2)
+    target = np.broadcast_to(np.array([
+        [4., 9., 1.], [4., reach-3., 3.], [6., reach, 1.],
+        [8., reach-3., -1.], [7., 10., -3.], [9., 6., -.5]
+    ]), (count, 6, 3)).copy()
+    target[:, 1:4] += rng.normal(0., (3., 2., 3.), (count, 1, 3))
+    target[:, 1:4] += rng.normal(0., 1.2, (count, 3, 3))
+    target = left['CA'] + target @ _long_frame(left, right)
+    end = np.broadcast_to(np.stack((right['N'], right['CA'])), (count, 2, 3))
+    target = np.concatenate([target, carbon[:, None], end], axis=1)
+    indices = np.r_[indices, 3*n, 3*n+1, 3*n+2]
+    # Damped updates along torsional degrees of freedom. During this
+    # stage tip errors matter less than the two stem and endpoint errors.
+    precision = np.array([1.2, .38, .48, .38, .86, 1.2, 2., 3., 3.])
+    var = np.broadcast_to([.025, 1., 1.], (n, 3)).copy()
+    var[[0, 1, -2, -1], 1:] *= .055
+    var[[2, -3], 1:] *= .24
+    var[np.asarray(seq) == 'PRO', 1] = 0.
+    var = np.r_[var.ravel(), .025]
+    affects = indices[None, :] >= np.arange(len(var))[:, None]+2
+    weights = (precision*affects)[None, :, :, None]
+    damping = 2.*np.eye(target.shape[1]*3)
+    for _ in range(12):
+        points = build(q)
+        goal = points[:, indices]
+        pivot = points[:, 1:-1]
+        axis = _unit(pivot - points[:, :-2])
+        jac = np.cross(axis[:, :, None], goal[:, None]-pivot[:, :, None])
+        jac *= weights
+        jac = jac.reshape(count, len(var), -1)
+        weighted = jac * var[None, :, None]
+        normal = jac.swapaxes(1, 2) @ weighted + damping
+        rhs = ((target-goal)*precision[None, :, None]).reshape(count, -1, 1)
+        step = (weighted @ np.linalg.solve(normal, rhs)).squeeze(-1)
+        q += step * (.4/np.maximum(.4, np.max(np.abs(step), axis=1)))[:, None]
+        q[:, ::3] = np.clip(q[:, ::3], -8*RAD, 8*RAD)
+
+
+def _long_penalty(main, left, right):
+    n = len(main)
+    ca = (main[:, 1]-left['CA']) @ _long_frame(left, right).T
+    # Soft, capped restraints avoid forcing the kink in every conformer.
+    outer = ca[[1, 2, -4, -3, -2, -1]]
+    target = np.array([[3.5, 5.7, 2.2], [4., 9., 1.], [7., 10., -3.],
+                       [6.3, 6.7, -2.6], [9., 6., -.5], [8., 2.8, 1.4]])
+    diff = (outer-target)/np.array([.65, 1.1, 2., 1.3, .8, .7])[:, None]
+    middle = ca[n//2-2:n//2+3].mean(axis=0)
+    apex = (middle-[6., min(19., n*1.12), 1.])/[3.7, 2.8, 3.7]
+    return float(np.minimum(12., np.sum(diff*diff, axis=1)).sum() + 4.*np.minimum(20., apex @ apex))
+
+
+
 def _local_template(res, template):
     # Express all side-chain atoms in an N/CA/C-based residue frame. Chi1
     # rotations preserve branching, terminal groups and the given distal chis.
@@ -423,15 +506,26 @@ def predict(raw, settings, progress=None):
     target = np.array([right['N'], right['CA']])
     build = _kinematics(left, right, len(seq))
     rng = np.random.default_rng(seed)
-    modern = settings.get('method') == MULTI_METHOD
+    modern = settings.get('method') in (MULTI_METHOD, LONG_METHOD)
     guided = modern and len(seq) >= 7 and np.linalg.norm(left['CA']-right['CA']) < 9.
     kink = guided and 'SG' in left and 'NE1' in right and 'CH2' in right
+    long_loop = (kink and settings.get('method') == LONG_METHOD and len(seq) >= 12
+                 and 4.5 <= np.linalg.norm(left['CA']-right['CA']) <= 7.5
+                 and np.linalg.norm(np.cross(right['CA']-left['CA'], left['C']-left['CA'])) > 1e-5)
     seeds = _seeds(rng, count, seq)
     num = 0
     if guided:
         num = count * (4 if kink else 3) // 5
         seeds[:num] = _guided_seeds(rng, num, seq, kink)
         carbons = _anchor_carbon(right, rng.normal(-115*RAD, 13*RAD, num))
+        if long_loop:
+            # Keep the remaining guided and unguided starts unchanged.
+            directed = count * 7 // 10
+            for start in range(0, directed, 64):
+                if progress:
+                    progress(1+int(4*start/directed), 'Sampling long hairpin traces')
+                batch = slice(start, min(directed, start+64))
+                _long_starts(rng, seeds[batch], seq, build, left, right, carbons[batch])
     candidates = []
     for start in range(0, count, 64):
         offset, stop = start, min(start+64, count)
@@ -444,6 +538,8 @@ def predict(raw, settings, progress=None):
                     value = float(prior + 200*error**2)
                     if guided:
                         value += _stem_penalty(frame, right, kink)
+                    if long_loop:
+                        value += _long_penalty(frame, left, right)
                     candidates.append((value, float(error), frame, angles))
             offset = end
         if progress:
@@ -471,14 +567,17 @@ def predict(raw, settings, progress=None):
             value = float(_prior(improved, seq)[0] + 200*rms[0]**2 + energy)
             if guided:
                 value += _stem_penalty(frame, right, kink)
+            if long_loop:
+                value += _long_penalty(frame, left, right)
             pool.append((value, float(rms[0]), clashes, mapped, frame[:, 1], packed, improved[0]))
             if not clashes:
                 break
             angles = improved[0]
     ranked = []
+    min_rms = 1.2 if long_loop else .5
     for score, error, clashes, mapped, ca, _, _ in sorted(pool, key=lambda entry:entry[0]):
         neighbors = [i for i, (_, other, _) in enumerate(ranked)
-                     if np.sum((other-ca)**2) < .25*len(seq)]
+                     if np.sum((other-ca)**2) < min_rms**2*len(seq)]
         if neighbors:
             continue
         sites = [dict(ri=s['ri'], positions=pos) for s, pos in zip(settings['sites'], mapped)]
