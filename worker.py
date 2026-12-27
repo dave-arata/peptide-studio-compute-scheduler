@@ -103,6 +103,8 @@ def run():
         builtins.print=progress
         if kind=='inspect':
             import studio_structure as engine
+        elif kind=='analysis_cpu_panel':
+            import studio_evaluation as engine
         elif kind=='analysis_volume':
             import studio_volume as engine
         elif kind=='analysis_loops':

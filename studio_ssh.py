@@ -211,6 +211,9 @@ def payload(task):
     typ=task['kind']
     p=task['params'].copy()
     files={'worker.py':HELPERS/'worker.py'}
+    if typ=='analysis_cpu_panel':
+        import studio_evaluation
+        return studio_evaluation.payload(files['worker.py'],p)
     if typ=='analysis_volume':
         files.update({'studio_volume.py':ROOT/'studio_volume.py','volume.bin':Path(p['volume'])})
         p['volume']='volume.bin'
@@ -328,7 +331,7 @@ def stage(pc,folder,task,out=None):
 
 
 def artifact(out,name):
-    if not re.fullmatch(r'volume-profile\.json|intensities\.csv|loops\.csv|variants\.csv|surface\.csv|replicas\.csv|design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
+    if not re.fullmatch(r'evaluation\.json|volume-profile\.json|intensities\.csv|loops\.csv|variants\.csv|surface\.csv|replicas\.csv|design-result\.json|protocol\.json|benchmark\.json|contacts\.csv|report\.txt|vina\.log|result\.pdbqt|'
          r'models/(?:(?:PDB)/)?[A-Za-z0-9_-]+\.(?:xml|pdb|json|npy)|'
          r'runs/(?:PDB)_\d+/(?:part_\d+\.npz|state_\d+\.(?:xml\.gz|chk)|imported\.json|arrival\.json)',name):
         raise ValueError('Unexpected worker output '+name)
@@ -462,7 +465,7 @@ def run(out,action):
     task=json.loads((out/'task.json').read_bytes())
     if task.get('target',device['id'])!=device['id']:
         raise ValueError('The saved job targets a different SSH node.')
-    if task['kind'] not in ('inspect','design_relax','analysis_replicas','analysis_surface','analysis_variants','analysis_loops','analysis_volume','partner_search','md_dynamics','md_prepare','md_benchmark'):
+    if task['kind'] not in ('analysis_cpu_panel','inspect','design_relax','analysis_replicas','analysis_surface','analysis_variants','analysis_loops','analysis_volume','partner_search','md_dynamics','md_prepare','md_benchmark'):
         raise ValueError('Unsupported remote job.')
     if task['kind'].startswith('md_') and 'device' in task:
         lane='gpu' if task['params'].get('platform','CUDA')=='CUDA' else 'cpu'

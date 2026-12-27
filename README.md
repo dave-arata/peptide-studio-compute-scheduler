@@ -23,6 +23,17 @@ The minimal setup installs the queue, structure inspector and NumPy for surface-
 
 Run `.\install.ps1 -Open` to add Desktop and Start menu shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
 
+## Evaluate predictions with Designer 0.18.0
+
+In **Add task → Analysis**, choose a validation task. Both protocols use fixed, public structural data. They also work as campaign stages. Their settings stay separate from the current molecule. Open **Tools → Evaluate predictions** in Designer to view the bundled studies, start another run and select a completed report from this queue.
+
+* **Time-matched loop validation** compares Guided and Long loop on the same nine structures. Three seeds receive six CPU seconds per method per structure. This runs locally or on an enabled SSH CPU with the required scientific libraries. The two-case installation check exercises the worker and can finish without a valid selection. Do not use it to evaluate accuracy.
+* **Independent complex validation** tests three previously unused complexes. Run locally with NumPy, SciPy and Node.js 22 or newer on PATH. Install the optional docking environment for the two ligand trials. Missing ligand tools leave those cases in the report as failures. The [panel notes](structure-study/independent-study/README.md) explain each threshold.
+
+Output includes `evaluation.json`. The readback checks the frozen protocol and case identities. Seeds and sites within one complex remain related observations. No measured affinity ranking is enabled. See the [Designer documentation](https://github.com/dave-arata/peptide-studio-designer#readme) for the experiment and assay workflow.
+
+Run `.\.venv\Scripts\python.exe -B -X utf8 test_evaluation.py --timed -v` for a temporary local queue and a locally executed SSH worker package. Neither test submits to a live device.
+
 ## Run a reusable research campaign
 
 **Campaigns** shows the stage, worker, progress, latest verified simulation checkpoint, analysis status and any reason a stage is waiting. Select a stage to find its queue job. The monitor is read-only. Use **Open editor** with [Designer 0.17.1 or later](https://github.com/dave-arata/peptide-studio-designer) connected to this same Scheduler folder to create, pause, resume or review plans. A separately deployed fixed study remains independent.
