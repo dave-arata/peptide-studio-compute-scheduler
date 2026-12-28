@@ -1,8 +1,12 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.27.0 and Investigator 0.14.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.28.0 and Investigator 0.15.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Protein partner docking** adds global rigid-body search and C2/C3 cyclic review. Select compatible chain groups, verify antibody CDR sites if masking contact rewards, and inspect distance violations. Results include all sampled transforms, representative memberships and unassigned trials. The integrated suite lets you reopen a pose on its original revision or export the trial table. Existing local and guided jobs remain readable.
+
+**Blinded complex recovery** queues a [frozen seven-complex study](recovery-study/README.md) on a local CPU with NumPy and SciPy. The reference run and a clean Scheduler replay agreed across all 21 attempts. Zero of 12 held-out first-ranked poses met the 2 Å cutoff. Use **Open recovery report** in Queue or History to inspect the result and compare the separate transfer control.
 
 **Motion and helicity** adds two local CPU tasks. Normal modes uses a uniform-spring Cα network with 4–1,000 sites, a 6–20 Å cutoff and up to 20 positive modes. Peptide helicity reads selected production frames from a completed Designer dynamics job. It measures consecutive backbone angles, keeps missing intervals separate and reports per-replica and per-site fractions with equal weighting across measurable replicas. From Queue or History, choose **Open motion report** to inspect or export the result. Offline reports retain summaries and selections. 3D trajectory playback needs the original verified source.
 
