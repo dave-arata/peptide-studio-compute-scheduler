@@ -1,6 +1,10 @@
 # Peptide Studio Compute Scheduler
 
-**Designer 0.26.0 includes Scheduler.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.27.0 and Investigator 0.14.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+
+Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Motion and helicity** adds two local CPU tasks. Normal modes uses a uniform-spring Cα network with 4–1,000 sites, a 6–20 Å cutoff and up to 20 positive modes. Peptide helicity reads selected production frames from a completed Designer dynamics job. It measures consecutive backbone angles, keeps missing intervals separate and reports per-replica and per-site fractions with equal weighting across measurable replicas. From Queue or History, choose **Open motion report** to inspect or export the result. Offline reports retain summaries and selections. 3D trajectory playback needs the original verified source.
 
 **Antibody numbering** now saves `numbering-map.csv` alongside `design-result.json`. The local CPU task uses the optional ANARCII environment. The table maps one-based observed positions to author residue numbers with insertion codes and the available IMGT, Kabat and Chothia labels. Region names follow IMGT. Unassigned chains retain a failure reason. Each row includes the engine version and input digest. [Designer’s isolated three-structure check](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/antibody-references.md) verifies the exported positions and the reference cache.
 
@@ -38,7 +42,7 @@ The minimal setup installs the queue, structure inspector and NumPy for surface-
 3. Choose this computer. Queue the task or hold it for review. Release held tasks when ready.
 4. Open the completed task's folder. Read `report.txt` and `contacts.csv`. With no residue numbers or exact site selected, the report lists chain coverage and the table contains only its header.
 
-Run `.\install.ps1 -Open` to add Desktop and Start menu shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
+For legacy WPF installations only, run `.\install.ps1 -Open` to create separate shortcuts. Keep the source folder in place. After editing the WPF files, close the app and run `.\build.ps1` to rebuild.
 
 ## Reconnect checks for Designer 0.20.0
 
