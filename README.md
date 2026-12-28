@@ -1,8 +1,10 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.28.0 and Investigator 0.15.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.29.0 and Investigator 0.16.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Docking diagnostics** replays the [seven-complex panel](comparison-study/README.md) on a local CPU and records all 42 searches. Review the original and revised poses by seed in the integrated suite. The replay requires Node.js 22+, NumPy and SciPy. The bundled report opens without a job. Investigator also includes seven comparison panels with the original units, exclusions, baseline errors and family-level uncertainty.
 
 **Protein partner docking** adds global rigid-body search and C2/C3 cyclic review. Select compatible chain groups, verify antibody CDR sites if masking contact rewards, and inspect distance violations. Results include all sampled transforms, representative memberships and unassigned trials. The integrated suite lets you reopen a pose on its original revision or export the trial table. Existing local and guided jobs remain readable.
 

@@ -1,0 +1,32 @@
+{
+  "endpoint": "Helix side-chain coupling (i, i+4)",
+  "unit": "kcal/mol",
+  "kind": "energy",
+  "source": "Fisinger et al. (2001), Table 4. Coupling inferred from circular dichroism at pH 5 and 278 K. Negative favors helix formation.",
+  "reference": "https://pmc.ncbi.nlm.nih.gov/articles/PMC2373962/",
+  "method": "Published Perla estimates (303 K sampling) vs calibrated experimental values. Baseline assumes zero coupling. One related peptide series.",
+  "cases": [
+    {
+      "id": "FI",
+      "family": "Helical peptide series",
+      "observed": 0,
+      "predicted": -0.24,
+      "baseline": 0
+    },
+    {
+      "id": "KI",
+      "family": "Helical peptide series",
+      "observed": -0.1,
+      "predicted": -0.27,
+      "baseline": 0
+    },
+    {
+      "id": "TI",
+      "family": "Helical peptide series",
+      "observed": -0.26,
+      "predicted": -0.35,
+      "baseline": 0
+    }
+  ],
+  "tolerance": 1
+}
