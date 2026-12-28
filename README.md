@@ -1,5 +1,9 @@
 # Peptide Studio Compute Scheduler
 
+**Designer 0.24.0 includes Scheduler.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+
+**Local residue refinement** runs on the CPU for a complete standard protein chain with no heterogens, hydrogens, alternate locations or cross-links. The chain must include OXT. The Designer tool uses one-based positions and converts them to zero-based indices for the Scheduler task. Choose up to 32 side chains or 1–12 consecutive internal loop residues. The task checks the input digest, fixed coordinates, saved report and source revision before results can be applied to a copy. Its restrained OpenMM energy describes the local model only.
+
 Queue a protein structure check, prepare an OpenMM simulation, and review the output of each run in one Windows desktop app. The scheduler runs independently of [Peptide Studio Designer](https://github.com/dave-arata/peptide-studio-designer). It starts with an empty queue and one device, your computer.
 
 ## Structure search and modeling

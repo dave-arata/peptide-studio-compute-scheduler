@@ -16,7 +16,7 @@ import time
 import studio_devices as devices
 import studio_fleet as fleet
 
-ACTIONS = frozenset(('foldResult','evaluation','plans','catalog','structurePreview','search','fetch','import','submit','recover','deviceList',
+ACTIONS = frozenset(('siteRefine','siteResult','foldResult','evaluation','plans','catalog','structurePreview','search','fetch','import','submit','recover','deviceList',
                      'deviceProbe','deviceSave','deviceRemove','deviceAdd',
                      'colabStatus','colabConnect','colabSwitch'))
 RATE = re.compile(r'(\d+(?:\.\d+)?)\s*ns/day\b')
