@@ -2,6 +2,15 @@
 
 Queue a protein structure check, prepare an OpenMM simulation, and review the output of each run in one Windows desktop app. The scheduler runs independently of [Peptide Studio Designer](https://github.com/dave-arata/peptide-studio-designer). It starts with an empty queue and one device, your computer.
 
+## Structure search and modeling
+
+With [Designer 0.23.0](https://github.com/dave-arata/peptide-studio-designer) installed, the task form opens its Peptide Explorer. Pick an entry and choose **Use in Scheduler**. Scheduler receives a PDB ID and loads the structure into its own cache. The standalone browser remains available on installations without a compatible Designer.
+
+The local CPU task **design_variant_fold** accepts a reviewed human UniProt accession and a single amino acid substitution. Investigator also supplies a reference sequence checksum. The worker checks the accession, species, starting amino acid and model sequence. It writes a PDB model and JSON provenance into the job folder. Downloads use the public accession. The substitution is applied locally.
+
+* **AlphaFold DB + OpenMM** uses the v6 reference structure, PDBFixer and local ff14SB minimization with the backbone fixed. It supports a complete reference sequence of 2–1,600 standard residues. The resulting side-chain model cannot establish a change in fold, stability or binding.
+* **ColabFold single sequence** requires a local colabfold_batch executable and weights. It runs a single AlphaFold2 pTM prediction on CPU, for up to 600 residues. The optional engine needs separate installation. No remote MSA is requested.
+
 ## Get started
 
 Use a writable folder on 64-bit Windows with the .NET Framework 4.8 WPF compiler, Windows PowerShell, and 64-bit Python 3.11 with the Python launcher. Keep at least 6 GiB free on the project drive for the dispatcher's space check. Long simulations can need much more.

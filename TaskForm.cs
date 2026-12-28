@@ -386,13 +386,55 @@ public partial class Scheduler {
             return MessageBox.Show(dialog,"This structure exceeds the internal repair limit. Use the prepared model "+model+" instead?",
                 Product,MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes?model:null;
         }
+        static string DesignerExplorer(){
+            var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Programs\Peptide Studio Designer");
+            if(!Directory.Exists(root))return null;
+            return Directory.GetDirectories(root)
+                .Where(d=>{Version v;return Version.TryParse(Path.GetFileName(d),out v)&&v>=new Version(0,23,0);})
+                .OrderByDescending(d=>new Version(Path.GetFileName(d)))
+                .Select(d=>Path.Combine(d,"Peptide Studio - Designer.exe")).FirstOrDefault(File.Exists);
+        }
+        async Task<string> PickWithDesigner(string exe){
+            var baseDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"Peptide Studio Designer\picks");
+            Directory.CreateDirectory(baseDir);
+            var id=Guid.NewGuid().ToString("N");
+            var pending=Path.Combine(baseDir,id+".ready");
+            var response=Path.Combine(baseDir,id+".txt");
+            dialog.IsEnabled=false;
+            try{
+                File.WriteAllText(pending,"PDB");
+                feedback.Text="Choose a structure in Designer. Close the explorer to cancel.";
+                using(var child=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe,"--studio-pick="+id){
+                    UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)})){}
+                for(int i=0;i<2400&&dialog.IsVisible;i++){
+                    if(File.Exists(response)){
+                        var code=File.ReadAllText(response);
+                        if(code=="cancel")return null;
+                        if(!System.Text.RegularExpressions.Regex.IsMatch(code,@"\A(?:[1-9][A-Z0-9]{3}|PDB_[A-Z0-9]{8})\z"))
+                            throw new IOException("Invalid structure selection.");
+                        feedback.Text="Downloading "+code+" to the Scheduler cache…";
+                        var answer=await Task.Run(()=>Call(new{action="fetch",code=code}));
+                        return answer.path;
+                    }
+                    await Task.Delay(250);
+                }
+                throw new IOException("Selection expired. Reopen Browse Peptide Database.");
+            }finally{
+                dialog.IsEnabled=true;dialog.Activate();feedback.Text="";
+                File.Delete(pending);File.Delete(response);
+            }
+        }
         async void PickStructure(ComboBox combo,bool online){
             try{
                 string path;
                 if(online){
-                    var browser=new ProteinBrowser(app,dialog,false);
-                    if(browser.dialog.ShowDialog()!=true)return;
-                    path=browser.PathChosen;
+                    var exe=DesignerExplorer();
+                    if(exe!=null)path=await PickWithDesigner(exe);
+                    else{
+                        var browser=new ProteinBrowser(app,dialog,false);
+                        if(browser.dialog.ShowDialog()!=true)return;
+                        path=browser.PathChosen;
+                    }
                 }else{
                     var picker=new Microsoft.Win32.OpenFileDialog{CheckFileExists=true,Title="Select a protein",Filter="Protein structure (*.pdb)|*.pdb"};
                     if(picker.ShowDialog(dialog)!=true)return;
