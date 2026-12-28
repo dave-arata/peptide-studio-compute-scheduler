@@ -1,6 +1,8 @@
 # Peptide Studio Compute Scheduler
 
-**Designer 0.24.0 includes Scheduler.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Designer 0.25.0 includes Scheduler.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+
+**Template and loop validation** runs on the local CPU with Node.js 22 or later. In **Add task**, choose the full panel to evaluate chain assignments and ten masked segments from the [bundled PDB entries](template-study/README.md). The job writes a short report, separate CSV tables for assignment and reconstruction, and a JSON record. The reference run recovered eight of ten first-ranked segments within 2 Å. Both six-residue attempts exceeded this threshold. Treat this as a short-loop regression check.
 
 **Local residue refinement** runs on the CPU for a complete standard protein chain with no heterogens, hydrogens, alternate locations or cross-links. The chain must include OXT. The Designer tool uses one-based positions and converts them to zero-based indices for the Scheduler task. Choose up to 32 side chains or 1–12 consecutive internal loop residues. The task checks the input digest, fixed coordinates, saved report and source revision before results can be applied to a copy. Its restrained OpenMM energy describes the local model only.
 
