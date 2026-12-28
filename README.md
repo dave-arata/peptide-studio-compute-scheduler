@@ -1,6 +1,8 @@
 # Peptide Studio Compute Scheduler
 
-**Designer 0.25.0 includes Scheduler.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Designer 0.26.0 includes Scheduler.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+
+**Antibody numbering** now saves `numbering-map.csv` alongside `design-result.json`. The local CPU task uses the optional ANARCII environment. The table maps one-based observed positions to author residue numbers with insertion codes and the available IMGT, Kabat and Chothia labels. Region names follow IMGT. Unassigned chains retain a failure reason. Each row includes the engine version and input digest. [Designer’s isolated three-structure check](https://github.com/dave-arata/peptide-studio-designer/blob/main/examples/antibody-references.md) verifies the exported positions and the reference cache.
 
 **Template and loop validation** runs on the local CPU with Node.js 22 or later. In **Add task**, choose the full panel to evaluate chain assignments and ten masked segments from the [bundled PDB entries](template-study/README.md). The job writes a short report, separate CSV tables for assignment and reconstruction, and a JSON record. The reference run recovered eight of ten first-ranked segments within 2 Å. Both six-residue attempts exceeded this threshold. Treat this as a short-loop regression check.
 
