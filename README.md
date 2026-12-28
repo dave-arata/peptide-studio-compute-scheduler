@@ -1,8 +1,12 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.29.0 and Investigator 0.16.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.30.0 and Investigator 0.17.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Receptor flexibility and pose ranking** compares the same 4,096 ligand placements per seed across three scoring methods. The [new panel](flex-study/README.md) recovered no first-ranked poses in 12 attempts. Use the integrated report to distinguish search, ligand geometry and scoring limitations. This local CPU study leaves ordinary docking unchanged.
+
+**SSH recovery** can reattach the monitor to a tracked worker after a coordinator restart. A network interruption keeps monitoring pending. An unrecognized session, stale connected worker or replacement triggers review. Reattachment never issues a second launch. The isolated [outage rehearsal](campaign_ssh_recovery.py) uses a real local CPU job and simulated SSH transport. Use a disposable test environment for rehearsals. Existing untracked sessions still require review.
 
 **Docking diagnostics** replays the [seven-complex panel](comparison-study/README.md) on a local CPU and records all 42 searches. Review the original and revised poses by seed in the integrated suite. The replay requires Node.js 22+, NumPy and SciPy. The bundled report opens without a job. Investigator also includes seven comparison panels with the original units, exclusions, baseline errors and family-level uncertainty.
 
