@@ -1,8 +1,10 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.33.0 and Investigator 0.20.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.34.0 and Investigator 0.21.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Boltz-2 prediction and pose ranking** supports CPU, CUDA, Linux over SSH and manual notebook exchange with Colab. See [setup and verification status](BOLTZ.md). The [paired validation protocol](boltz-study/README.md) compares five additional complexes with and without physics potentials. For existing Vina searches, predicted ligand agreement is reported separately from docking scores. The [development controls](site-sensitivity/report.md) cover ring conformers, water, metal and state weights. The [cofold pilot](state-study/COFOLD-PILOT.md) separates missing poses from ranking errors.
 
 **Ligand states and site preparation** adds two local CPU workflows. Prepare conformers and alternative protonation and tautomer states for a selected compound, then review explicit coordinates and charge before docking. The separate [four-protein validation study](state-study/README.md) replays equal-budget searches and records 264 poses. The baseline recovered 2/12 at rank one and both alternatives recovered 1/12. The new strategies remain optional.
 

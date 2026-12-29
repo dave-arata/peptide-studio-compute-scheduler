@@ -1,0 +1,43 @@
+code,seed,state,kind,reason,smiles,charge,ringCount,attempted,accepted,prefixInWindow,prefixBestShape,prefixBestRing,prefixDistinctRingShapes,expandedInWindow,expandedBestShape,expandedBestRing,expandedDistinctRingShapes
+5KGD,149,1,input,Input connectivity and charge,c1cncc(-c2nc3ccccc3[nH]2)c1,0,0,16,16,16,0.150853,,,16,0.150853,,
+5KGD,401,1,input,Input connectivity and charge,c1cncc(-c2nc3ccccc3[nH]2)c1,0,0,16,16,16,0.150855,,,16,0.150855,,
+5KGD,613,1,input,Input connectivity and charge,c1cncc(-c2nc3ccccc3[nH]2)c1,0,0,16,16,16,0.150776,,,16,0.150776,,
+5KGD,149,2,protonation,Add H to aromatic nitrogen #13,c1cncc(-c2[nH]c3ccccc3[nH+]2)c1,1,0,16,16,16,0.165427,,,16,0.165427,,
+5KGD,401,2,protonation,Add H to aromatic nitrogen #13,c1cncc(-c2[nH]c3ccccc3[nH+]2)c1,1,0,16,16,16,0.165428,,,16,0.165428,,
+5KGD,613,2,protonation,Add H to aromatic nitrogen #13,c1cncc(-c2[nH]c3ccccc3[nH+]2)c1,1,0,16,16,16,0.165418,,,16,0.165418,,
+5KGD,149,3,protonation,Add H to aromatic nitrogen #15,c1c[nH+]cc(-c2nc3ccccc3[nH]2)c1,1,0,16,16,5,0.160053,,,5,0.160053,,
+5KGD,401,3,protonation,Add H to aromatic nitrogen #15,c1c[nH+]cc(-c2nc3ccccc3[nH]2)c1,1,0,16,16,3,0.16004,,,3,0.16004,,
+5KGD,613,3,protonation,Add H to aromatic nitrogen #15,c1c[nH+]cc(-c2nc3ccccc3[nH]2)c1,1,0,16,16,11,0.160038,,,11,0.160038,,
+4C9X,149,1,input,Input connectivity and charge,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl,0,1,48,48,13,1.743076,0.062895,5,18,1.230453,0.062895,4
+4C9X,401,1,input,Input connectivity and charge,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl,0,1,48,48,11,1.303785,0.06294,4,17,1.303785,0.062084,4
+4C9X,613,1,input,Input connectivity and charge,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl,0,1,48,48,9,1.763157,0.062931,4,21,1.62571,0.062931,5
+4C9X,149,2,protonation,Add H to amine #28,C[C@H](Oc1cc(-c2cnn(C3CC[NH2+]CC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl,1,1,48,48,11,1.767167,0.081223,3,28,1.74052,0.080343,3
+4C9X,401,2,protonation,Add H to amine #28,C[C@H](Oc1cc(-c2cnn(C3CC[NH2+]CC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl,1,1,48,48,7,1.740522,0.081323,3,20,1.740522,0.080895,3
+4C9X,613,2,protonation,Add H to amine #28,C[C@H](Oc1cc(-c2cnn(C3CC[NH2+]CC3)c2)cnc1N)c1c(Cl)ccc(F)c1Cl,1,1,48,48,6,1.761986,0.378269,1,21,1.437376,0.082135,3
+4C9X,149,3,tautomer,RDKit tautomer,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)c[nH]c1=N)c1c(Cl)ccc(F)c1Cl,0,1,48,48,12,1.343315,0.063,5,25,1.343315,0.06217,5
+4C9X,401,3,tautomer,RDKit tautomer,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)c[nH]c1=N)c1c(Cl)ccc(F)c1Cl,0,1,48,48,5,1.446824,0.062894,4,9,1.319967,0.062399,4
+4C9X,613,3,tautomer,RDKit tautomer,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)c[nH]c1=N)c1c(Cl)ccc(F)c1Cl,0,1,48,48,9,1.1846,0.06196,2,16,0.88636,0.06196,3
+4C9X,149,4,protonation,Add H to aromatic nitrogen #26,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)c[nH+]c1N)c1c(Cl)ccc(F)c1Cl,1,1,48,48,11,1.23448,0.063345,3,33,1.012543,0.06306,5
+4C9X,401,4,protonation,Add H to aromatic nitrogen #26,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)c[nH+]c1N)c1c(Cl)ccc(F)c1Cl,1,1,48,48,16,0.839805,0.063047,5,38,0.839805,0.063047,5
+4C9X,613,4,protonation,Add H to aromatic nitrogen #26,C[C@H](Oc1cc(-c2cnn(C3CCNCC3)c2)c[nH+]c1N)c1c(Cl)ccc(F)c1Cl,1,1,48,48,15,0.839736,0.06305,4,25,0.839736,0.061423,3
+1NDW,149,1,input,Input connectivity and charge,NC(=O)c1cn([C@@H](CO)CCc2ccccc2)cn1,0,0,16,16,7,0.575098,,,7,0.575098,,
+1NDW,401,1,input,Input connectivity and charge,NC(=O)c1cn([C@@H](CO)CCc2ccccc2)cn1,0,0,16,16,12,0.575096,,,12,0.575096,,
+1NDW,613,1,input,Input connectivity and charge,NC(=O)c1cn([C@@H](CO)CCc2ccccc2)cn1,0,0,16,16,12,0.996076,,,12,0.996076,,
+1NDW,149,2,protonation,Add H to aromatic nitrogen #17,NC(=O)c1cn([C@@H](CO)CCc2ccccc2)c[nH+]1,1,0,16,16,8,1.229377,,,8,1.229377,,
+1NDW,401,2,protonation,Add H to aromatic nitrogen #17,NC(=O)c1cn([C@@H](CO)CCc2ccccc2)c[nH+]1,1,0,16,16,10,0.995182,,,10,0.995182,,
+1NDW,613,2,protonation,Add H to aromatic nitrogen #17,NC(=O)c1cn([C@@H](CO)CCc2ccccc2)c[nH+]1,1,0,16,16,13,0.732944,,,13,0.732944,,
+1NDW,149,3,tautomer,RDKit tautomer,N=C(O)c1cn([C@@H](CO)CCc2ccccc2)cn1,0,0,16,16,10,0.555924,,,10,0.555924,,
+1NDW,401,3,tautomer,RDKit tautomer,N=C(O)c1cn([C@@H](CO)CCc2ccccc2)cn1,0,0,16,16,5,0.844092,,,5,0.844092,,
+1NDW,613,3,tautomer,RDKit tautomer,N=C(O)c1cn([C@@H](CO)CCc2ccccc2)cn1,0,0,16,16,7,0.974721,,,7,0.974721,,
+7AWC,149,1,input,Input connectivity and charge,CN(CCOc1ccc(C[C@@H]2SC(=O)NC2=O)cc1)c1ccccn1,0,1,48,48,16,1.45371,0.032054,1,47,1.094229,0.030416,1
+7AWC,401,1,input,Input connectivity and charge,CN(CCOc1ccc(C[C@@H]2SC(=O)NC2=O)cc1)c1ccccn1,0,1,48,48,16,1.560443,0.037157,1,48,1.453729,0.028661,1
+7AWC,613,1,input,Input connectivity and charge,CN(CCOc1ccc(C[C@@H]2SC(=O)NC2=O)cc1)c1ccccn1,0,1,48,48,16,1.214553,0.029325,1,48,0.435921,0.028662,1
+7AWC,149,2,protonation,Add H to aromatic nitrogen #20,CN(CCOc1ccc(C[C@@H]2SC(=O)NC2=O)cc1)c1cccc[nH+]1,1,1,48,48,6,0.773071,0.024333,1,15,0.773071,0.024333,1
+7AWC,401,2,protonation,Add H to aromatic nitrogen #20,CN(CCOc1ccc(C[C@@H]2SC(=O)NC2=O)cc1)c1cccc[nH+]1,1,1,48,48,6,2.043652,0.028174,1,12,0.964581,0.028173,1
+7AWC,613,2,protonation,Add H to aromatic nitrogen #20,CN(CCOc1ccc(C[C@@H]2SC(=O)NC2=O)cc1)c1cccc[nH+]1,1,1,48,48,5,1.963355,0.059205,1,17,0.964583,0.024333,1
+7AWC,149,3,tautomer,RDKit tautomer,CN(CCOc1ccc(C[C@@H]2SC(=O)N=C2O)cc1)c1ccccn1,0,1,48,48,16,1.561617,0.063165,1,48,0.468186,0.063101,1
+7AWC,401,3,tautomer,RDKit tautomer,CN(CCOc1ccc(C[C@@H]2SC(=O)N=C2O)cc1)c1ccccn1,0,1,48,48,16,1.267416,0.063392,1,48,0.98284,0.063058,1
+7AWC,613,3,tautomer,RDKit tautomer,CN(CCOc1ccc(C[C@@H]2SC(=O)N=C2O)cc1)c1ccccn1,0,1,48,48,16,0.46819,0.063058,1,48,0.46819,0.063058,1
+7AWC,149,4,tautomer,RDKit tautomer,CN(CCOc1ccc(C[C@@H]2SC(O)=NC2=O)cc1)c1ccccn1,0,1,48,48,16,0.948101,0.055777,1,48,0.449244,0.055777,1
+7AWC,401,4,tautomer,RDKit tautomer,CN(CCOc1ccc(C[C@@H]2SC(O)=NC2=O)cc1)c1ccccn1,0,1,48,48,16,1.08874,0.055769,1,48,0.948061,0.055769,1
+7AWC,613,4,tautomer,RDKit tautomer,CN(CCOc1ccc(C[C@@H]2SC(O)=NC2=O)cc1)c1ccccn1,0,1,48,48,16,1.206775,0.057367,1,47,1.206775,0.055727,1
