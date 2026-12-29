@@ -1,8 +1,14 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.30.0 and Investigator 0.17.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.31.0 and Investigator 0.18.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Ligand geometry and ranking** runs the [five-complex benchmark](geometry-study/README.md) on local CPUs. The report compares rigid placement, a smooth optimizer, RDKit conformers, AutoDock Vina, Vinardo and consensus. Use the docking environment with Vina 1.2. The suite opens the recorded report offline without those dependencies.
+
+For ordinary docking, the scoring selection is recorded with the calculation. Vina is the default. Vinardo changes search and ranking. Compare scores only within the same model.
+
+**SSH recovery check.** The [opt-in Windows test](monitor_handoff.py) uses a dedicated disposable worker on an authorized SSH device. It interrupts only its own connection. The observed test recovered the original worker and ran one successor. It did not change the network adapter or account configuration.
 
 **Receptor flexibility and pose ranking** compares the same 4,096 ligand placements per seed across three scoring methods. The [new panel](flex-study/README.md) recovered no first-ranked poses in 12 attempts. Use the integrated report to distinguish search, ligand geometry and scoring limitations. This local CPU study leaves ordinary docking unchanged.
 

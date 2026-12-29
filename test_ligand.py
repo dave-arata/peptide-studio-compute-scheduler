@@ -1,4 +1,4 @@
-"""Offline checks. Optional --vina or --flex followed by a 1L2Y PDB runs a tiny synthetic CPU control."""
+"""Offline checks. Optional --vina, --vinardo or --flex followed by a 1L2Y PDB runs a tiny synthetic CPU control."""
 import json
 from pathlib import Path
 import shutil
@@ -42,6 +42,19 @@ class TestLigand(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 lig._validate(dict(data,**bad))
 
+    def test_scoring(self):
+        s=control()['settings']
+        lig._validate(dict(s,scoring='vinardo'))
+        with self.assertRaises(ValueError):
+            lig._validate(dict(s,scoring='other'))
+        p=lig._values(s,Path('test'))
+        self.assertNotIn('scoring',p)
+        self.assertEqual(lig.dock.scoring_args(p),[])
+        p=lig._values(dict(s,scoring='vinardo'),Path('test'))
+        self.assertEqual(lig.dock.scoring_args(p),['--scoring','vinardo'])
+        with self.assertRaises(ValueError):
+            lig.dock.scoring_args(dict(p,scoring='--unsafe'))
+
     def test_receptor(self):
         self.assertNotIn('HETATM',lig._protein(MOCK,['A']))
         pair=MOCK.split('HETATM')[0]+MOCK.replace('ALA A','ALA B').replace('      1 ','      7 ').replace(
@@ -51,6 +64,26 @@ class TestLigand(unittest.TestCase):
                     MOCK+'CONECT    4    5\n',MOCK.replace('ALA A','UNK A')]:
             with self.assertRaises(ValueError):
                 lig._protein(bad,['A'])
+
+    def test_held_vinardo_matches_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)
+            binary=root/'vina.exe'
+            binary.touch()
+            with patch.object(q,'HOME',root),patch.object(studio_pdb,'CACHE',root/'structures'),\
+                 patch.dict(q.PY,dock=Path(sys.executable)),patch.object(lig.dock,'VINA',binary),patch.object(q,'wake'):
+                data=control()
+                data['settings']['scoring']='vinardo'
+                job=lig.request(q,data)
+                self.assertIn('Vinardo',job['name'])
+                with q.db() as c:
+                    row=lig.link.one(c,job['id'])
+                    p=json.loads(row['params'])
+                self.assertEqual(p['scoring'],'vinardo')
+                lig.inputs(p)
+                with self.assertRaises(ValueError):
+                    lig.inputs(dict(p,scoring='vina'))
+                self.assertNotEqual(lig.request(q,control())['id'],job['id'])
 
     def test_hold_bind_and_retry(self):
         with tempfile.TemporaryDirectory() as td:
@@ -89,7 +122,7 @@ class TestLigand(unittest.TestCase):
                     lig.link.before(q,retry['id'],params)
 
 
-def integration(source,pdb,env,flexible=False):
+def integration(source,pdb,env,flexible=False,scoring='vina'):
     """Use an isolated Scheduler with copied source and a disposable venv, no live queue."""
     with tempfile.TemporaryDirectory() as td:
         root=Path(td)
@@ -103,7 +136,7 @@ def integration(source,pdb,env,flexible=False):
         packages=[env/'Lib/site-packages',source/'.venv/Lib/site-packages']
         (root/'.dockenv/Lib/site-packages/engine.pth').write_text(''.join(str(path)+'\n' for path in packages))
         shutil.copyfile(env/'Scripts/vina.exe',root/'.dockenv/Scripts/vina.exe')
-        subprocess.run([sys.executable,'-B','-X','utf8','-c','flexible='+str(flexible)+'\n'+PROOF],
+        subprocess.run([sys.executable,'-B','-X','utf8','-c','flexible='+str(flexible)+'\nscoring='+repr(scoring)+'\n'+PROOF],
                        cwd=root,check=True,timeout=180)
 
 
@@ -112,6 +145,7 @@ from test_ligand import *
 import studio_dispatch as dispatch
 assert q.ROOT==Path.cwd() and q.HOME.is_relative_to(Path.cwd())
 data=control(Path('test.pdb').read_text().split('ENDMDL')[0]+'END\\n')
+if scoring!='vina':data['settings']['scoring']=scoring
 if flexible:data['settings']['flex']=['A:6','A:2']
 with patch.object(q,'wake') as wake:
     item=lig.request(q,data)
@@ -146,6 +180,12 @@ assert {p['seed'] for p in result['poses']}=={123,234}
 assert all(p['rmsd']>=0 and p['mol'].splitlines()[3][:6]=='  3  2' for p in result['poses'])
 assert all(p['symmetryRmsd']>=0 and abs(p['symmetryRmsd']-p['rmsd'])<.002 for p in result['poses'])
 assert item['params']['flexible']==flexible
+assert result['engine']['score_method']==scoring
+assert item['params'].get('scoring','vina')==scoring
+assert scoring+'_score' in (out/'all_modes.csv').read_text().splitlines()[0]
+for seed in (123,234):
+    args=json.loads((out/f'jobs/R00001_L00001_{seed}/result.json').read_bytes())['inputs']['args']
+    assert (args[args.index('--scoring')+1] if '--scoring' in args else 'vina')==scoring
 if flexible:
     assert Path(item['params']['flex_file']).name=='target_flex.pdbqt'
     assert result['engine']['flex']==['A:6','A:2']
@@ -159,7 +199,7 @@ if flexible:
 else:
     assert all('flex' not in p for p in result['poses'])
 assert (out/'poses.sdf').read_text().count('$$$$')==len(result['poses'])
-print('Verified held, paused, resumed and completed CPU Vina search and',len(result['poses']),'mapped poses.')
+print('Verified held, paused, resumed and completed CPU',scoring,'search and',len(result['poses']),'mapped poses.')
 for bad in [dict(lineage='f'*64),dict(revision=2),dict(pdb=data['pdb']+'REMARK\\n')]:
     try:lig.request(q,dict(data,action='result',job=key,**bad))
     except ValueError:pass
@@ -172,7 +212,7 @@ else:raise AssertionError('Tampered poses accepted.')
 
 
 if __name__=='__main__':
-    if sys.argv[1:2] in (['--vina'],['--flex']):
+    if sys.argv[1:2] in (['--vina'],['--flex'],['--vinardo']):
         integration(SOURCE,Path(sys.argv[2]),Path(sys.argv[3]) if len(sys.argv)>3 else SOURCE/'.dockenv',
-                    flexible=sys.argv[1]=='--flex')
+                    flexible=sys.argv[1]=='--flex',scoring='vinardo' if sys.argv[1]=='--vinardo' else 'vina')
     else:unittest.main()
