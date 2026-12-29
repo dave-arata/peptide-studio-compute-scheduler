@@ -1,8 +1,10 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.32.0 and Investigator 0.19.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.33.0 and Investigator 0.20.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Ligand states and site preparation** adds two local CPU workflows. Prepare conformers and alternative protonation and tautomer states for a selected compound, then review explicit coordinates and charge before docking. The separate [four-protein validation study](state-study/README.md) replays equal-budget searches and records 264 poses. The baseline recovered 2/12 at rank one and both alternatives recovered 1/12. The new strategies remain optional.
 
 **Receptor ensembles and rescoring** runs a [paired study of five new proteins](context-study/README.md). It compares original and alternative receptor structures, with a matched chain removal control on a tetramer. It measures fixed-coordinate scoring, geometry flags and symmetry-aware errors. Run locally using the docking environment with Vina 1.2.7. The original coordinates and report are available offline.
 
