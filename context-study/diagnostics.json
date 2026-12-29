@@ -1,0 +1,702 @@
+{
+  "averagesByProtein": {
+    "apo_consensus": {
+      "1FTM": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.355248856666667,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "3TCT": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 7.326295773333334,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5EXO": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.833288836666667,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5I3V": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 7.665527393333334,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5Y0G": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.466725053333334,
+        "sampled": 0.6666666666666666,
+        "top5": 0.6666666666666666,
+        "valid": 1.0
+      }
+    },
+    "apo_vina": {
+      "1FTM": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.658874526666668,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "3TCT": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 7.634872773333334,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5EXO": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.915103263333333,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5I3V": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 7.665527393333334,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5Y0G": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.439753173333333,
+        "sampled": 0.6666666666666666,
+        "top5": 0.6666666666666666,
+        "valid": 1.0
+      }
+    },
+    "apo_vinardo": {
+      "1FTM": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 4.853849806666667,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "3TCT": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 7.40092851,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5EXO": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.816415076666668,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5I3V": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.947834723333333,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5Y0G": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.30648287,
+        "sampled": 0.6666666666666666,
+        "top5": 0.6666666666666666,
+        "valid": 1.0
+      }
+    },
+    "mixed_consensus": {
+      "1FTM": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.1150929666666665,
+        "sampled": 0.3333333333333333,
+        "top5": 0.3333333333333333,
+        "valid": 1.0
+      },
+      "3TCT": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.29433096,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5EXO": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.87033589,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5I3V": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.699752116666666,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5Y0G": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.466725053333334,
+        "sampled": 0.6666666666666666,
+        "top5": 0.6666666666666666,
+        "valid": 1.0
+      }
+    },
+    "mixed_vina": {
+      "1FTM": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.1132525300000005,
+        "sampled": 0.3333333333333333,
+        "top5": 0.3333333333333333,
+        "valid": 1.0
+      },
+      "3TCT": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.766696036666667,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5EXO": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.915103263333333,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5I3V": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.311802579999999,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5Y0G": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.466725053333334,
+        "sampled": 0.6666666666666666,
+        "top5": 0.6666666666666666,
+        "valid": 1.0
+      }
+    },
+    "mixed_vinardo": {
+      "1FTM": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 4.9789458600000005,
+        "sampled": 0.3333333333333333,
+        "top5": 0.3333333333333333,
+        "valid": 1.0
+      },
+      "3TCT": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.7393056033333325,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5EXO": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 7.547177756666668,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5I3V": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 6.938530756666666,
+        "sampled": 0.0,
+        "top5": 0.0,
+        "valid": 1.0
+      },
+      "5Y0G": {
+        "clash": 0.0,
+        "either": 0.0,
+        "hit": 0.0,
+        "rmsd": 5.189766746666667,
+        "sampled": 0.6666666666666666,
+        "top5": 0.6666666666666666,
+        "valid": 1.0
+      }
+    }
+  },
+  "counts": {
+    "clashes": 2,
+    "failed": 0,
+    "internal": 1,
+    "inversions": 0,
+    "poses": 457,
+    "rejected": 3
+  },
+  "paired": [
+    {
+      "end": "mixed_vina",
+      "rmsd": {
+        "interval": [
+          -0.9979,
+          -0.0983
+        ],
+        "mean": -0.5481
+      },
+      "sampled": {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "mean": 0.0667
+      },
+      "start": "apo_vina",
+      "top5": {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "mean": 0.0667
+      }
+    },
+    {
+      "end": "mixed_consensus",
+      "rmsd": {
+        "interval": [
+          -1.3859,
+          -0.0332
+        ],
+        "mean": -0.6402
+      },
+      "sampled": {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "mean": 0.0667
+      },
+      "start": "apo_consensus",
+      "top5": {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "mean": 0.0667
+      }
+    },
+    {
+      "end": "apo_consensus",
+      "rmsd": {
+        "interval": [
+          -0.2612,
+          -0.0056
+        ],
+        "mean": -0.1334
+      },
+      "sampled": {
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "mean": 0.0
+      },
+      "start": "apo_vina",
+      "top5": {
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "mean": 0.0
+      }
+    },
+    {
+      "end": "mixed_consensus",
+      "rmsd": {
+        "interval": [
+          -0.4617,
+          -0.0082
+        ],
+        "mean": -0.2255
+      },
+      "sampled": {
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "mean": 0.0
+      },
+      "start": "mixed_vina",
+      "top5": {
+        "interval": [
+          0.0,
+          0.0
+        ],
+        "mean": 0.0
+      }
+    },
+    {
+      "end": "mixed_consensus",
+      "rmsd": {
+        "interval": [
+          -1.4565,
+          -0.1159
+        ],
+        "mean": -0.7736
+      },
+      "sampled": {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "mean": 0.0667
+      },
+      "start": "apo_vina",
+      "top5": {
+        "interval": [
+          0.0,
+          0.2
+        ],
+        "mean": 0.0667
+      }
+    }
+  ],
+  "transferred": {
+    "1FTM": {
+      "altPdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 6,
+        "contacts": [
+          "ARG A  96",
+          "GLU A 193",
+          "GLY A 141",
+          "LEU A  90",
+          "LEU A 138",
+          "LEU A 192",
+          "MET A 196",
+          "PRO A  89",
+          "SER A 142",
+          "THR A  91",
+          "THR A 143",
+          "THR A 195",
+          "TYR A  16",
+          "TYR A  61",
+          "TYR A 220"
+        ],
+        "maxBoxOffset": 4.5596
+      },
+      "globalFit": 2.2579,
+      "pdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 8,
+        "contacts": [
+          "ARG A  96",
+          "GLU A 193",
+          "LEU A  90",
+          "LEU A 109",
+          "LEU A 192",
+          "MET A 196",
+          "PRO A  89",
+          "SER A 142",
+          "SER A 194",
+          "THR A  91",
+          "THR A 143",
+          "THR A 195",
+          "TYR A  16",
+          "TYR A 220"
+        ],
+        "maxBoxOffset": 4.8313
+      }
+    },
+    "3TCT": {
+      "altPdb": {
+        "chains": [
+          "A",
+          "C"
+        ],
+        "clashes": 2,
+        "contacts": [
+          "ALA A 108",
+          "ALA A 109",
+          "ALA C 108",
+          "ALA C 109",
+          "GLU A  54",
+          "LEU A  17",
+          "LEU A 110",
+          "LEU C  17",
+          "LEU C 110",
+          "LYS A  15",
+          "LYS C  15",
+          "SER A 117",
+          "SER C 117",
+          "THR A 106",
+          "THR A 118",
+          "THR A 119",
+          "THR C 118",
+          "THR C 119"
+        ],
+        "maxBoxOffset": 7.8372
+      },
+      "globalFit": 0.3679,
+      "pdb": {
+        "chains": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "clashes": 0,
+        "contacts": [
+          "ALA A 108",
+          "ALA A 109",
+          "ALA C 108",
+          "ALA C 109",
+          "GLU A  54",
+          "LEU A  17",
+          "LEU A 110",
+          "LEU C  17",
+          "LEU C 110",
+          "LYS A  15",
+          "LYS C  15",
+          "SER A 117",
+          "SER B 115",
+          "SER C 117",
+          "SER D 115",
+          "THR A 106",
+          "THR A 118",
+          "THR A 119",
+          "THR C 118",
+          "THR C 119"
+        ],
+        "maxBoxOffset": 7.9228
+      }
+    },
+    "5EXO": {
+      "altPdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 0,
+        "contacts": [
+          "ARG A 144",
+          "ARG A 162",
+          "ASN A 160",
+          "ASN A 174",
+          "GLU A 184",
+          "HIS A 158",
+          "TRP A 181",
+          "VAL A 172"
+        ],
+        "maxBoxOffset": 9.2175
+      },
+      "globalFit": 0.2684,
+      "pdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 0,
+        "contacts": [
+          "ARG A 144",
+          "ARG A 162",
+          "ASN A 160",
+          "ASN A 174",
+          "GLU A 184",
+          "GLY A 182",
+          "HIS A 158",
+          "TRP A 181",
+          "VAL A 172"
+        ],
+        "maxBoxOffset": 9.1152
+      }
+    },
+    "5I3V": {
+      "altPdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 31,
+        "contacts": [
+          "ARG A 128",
+          "ASP A  32",
+          "ASP A 106",
+          "ASP A 228",
+          "GLN A  73",
+          "GLY A  34",
+          "GLY A  74",
+          "GLY A 230",
+          "ILE A 118",
+          "ILE A 126",
+          "ILE A 226",
+          "LYS A  75",
+          "LYS A 107",
+          "PHE A 108",
+          "PRO A  70",
+          "SER A  35",
+          "THR A  72",
+          "THR A 231",
+          "TRP A  76",
+          "TYR A  71",
+          "TYR A 198",
+          "VAL A  69",
+          "VAL A 332"
+        ],
+        "maxBoxOffset": 8.5769
+      },
+      "globalFit": 0.6999,
+      "pdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 39,
+        "contacts": [
+          "ARG A 128",
+          "ARG A 235",
+          "ASP A  32",
+          "ASP A 106",
+          "ASP A 228",
+          "GLY A  34",
+          "GLY A  74",
+          "GLY A 230",
+          "ILE A 118",
+          "ILE A 126",
+          "ILE A 226",
+          "LYS A  75",
+          "LYS A 107",
+          "PHE A 108",
+          "PRO A  70",
+          "SER A  35",
+          "THR A 231",
+          "TRP A  76",
+          "TYR A  71",
+          "TYR A 198",
+          "VAL A  69",
+          "VAL A 332"
+        ],
+        "maxBoxOffset": 8.1284
+      }
+    },
+    "5Y0G": {
+      "altPdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 3,
+        "contacts": [
+          "ALA A  33",
+          "ALA A  75",
+          "ARG A  78",
+          "ARG A 106",
+          "ARG A 126",
+          "ASP A  76",
+          "CYS A 117",
+          "GLN A  95",
+          "GLU A  72",
+          "ILE A 104",
+          "MET A  20",
+          "MET A  40",
+          "PHE A  16",
+          "PRO A  38",
+          "SER A  53",
+          "THR A  74",
+          "TYR A  19",
+          "TYR A 128",
+          "VAL A  23",
+          "VAL A  25",
+          "VAL A 115"
+        ],
+        "maxBoxOffset": 5.4746
+      },
+      "globalFit": 0.286,
+      "pdb": {
+        "chains": [
+          "A"
+        ],
+        "clashes": 2,
+        "contacts": [
+          "ALA A  33",
+          "ALA A  36",
+          "ALA A  75",
+          "ARG A  78",
+          "ARG A 106",
+          "ARG A 126",
+          "ASP A  76",
+          "CYS A 117",
+          "GLN A  95",
+          "GLU A  72",
+          "ILE A 104",
+          "MET A  20",
+          "PHE A  16",
+          "PHE A  57",
+          "THR A  74",
+          "TYR A  19",
+          "TYR A 128",
+          "VAL A  23",
+          "VAL A  25",
+          "VAL A 115"
+        ],
+        "maxBoxOffset": 5.4706
+      }
+    }
+  }
+}

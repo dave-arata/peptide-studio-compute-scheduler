@@ -1,4 +1,4 @@
-"""Offline checks. Optional --vina, --vinardo or --flex followed by a 1L2Y PDB runs a tiny synthetic CPU control."""
+"""Offline checks. Optional --vina, --vinardo, --rescore or --flex followed by a 1L2Y PDB runs a tiny synthetic CPU control."""
 import json
 from pathlib import Path
 import shutil
@@ -54,6 +54,56 @@ class TestLigand(unittest.TestCase):
         self.assertEqual(lig.dock.scoring_args(p),['--scoring','vinardo'])
         with self.assertRaises(ValueError):
             lig.dock.scoring_args(dict(p,scoring='--unsafe'))
+
+    def test_fixed_protocol(self):
+        s=dict(control()['settings'],rescore=lig.RESCORE)
+        lig._validate(s)
+        for bad in [{'rescore':'wrong'},{'rescore':None},{'scoring':'vinardo'},{'flex':['A:1']}]:
+            with self.assertRaises(ValueError):
+                lig._validate(dict(s,**bad))
+        with self.assertRaises(ValueError):
+            lig._verify_fixed(dict(poses=[dict(vinardoRank=1)],engine={}),None,{})
+        self.assertEqual(lig._ranks([-3.,-8.,-8.]),[3,1,2])
+
+    def test_fixed_receipt(self):
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)
+            s=dict(control()['settings'],rescore=lig.RESCORE)
+            (out/'target.pdbqt').write_bytes(b'fixed receptor')
+            files={'target.pdbqt':lig.sha(b'fixed receptor')}
+            for seed in s['seeds']:
+                path=out/f'jobs/R00001_L00001_{seed}/result.pdbqt'
+                path.parent.mkdir(parents=True)
+                path.write_text(''.join(f'MODEL {i}\nREMARK VINA RESULT: -5\nROOT\n'+
+                    'ATOM      1  H   LIG A   1       1.242   2.004   1.122  HD\nENDROOT\nENDMDL\n'
+                    for i in [1,2]))
+            import studio_vina_compare
+            log=[]
+            def stub(exe,args,folder,timeout):
+                self.assertIn('--score_only',args)
+                self.assertIn('--autobox',args)
+                self.assertEqual(args[args.index('--scoring')+1],'vinardo')
+                stripped=(folder/'pose.pdbqt').read_text()
+                self.assertIn(' HD',stripped)
+                self.assertNotIn('MODEL',stripped)
+                self.assertNotIn('REMARK',stripped)
+                log.append(args)
+                return 'Estimated Free Energy of Binding : '+str([-6,-8,-10,-3][len(log)-1])
+            with patch.object(studio_vina_compare,'_execute',stub):
+                rows=lig._fixed_rows(out,s)
+            self.assertEqual([r['vinardoRank'] for r in rows],[2,1,1,2])
+            (out/lig.RECEIPT).write_bytes(lig._receipt(rows,files,'3'*64))
+            result=dict(poses=rows,files=files,engine={'rescore':lig.RESCORE,'vina_sha256':'3'*64})
+            lig._verify_fixed(result,out,s)
+            for name,bad in [('vinardoRank',1),('vinardoScore',-6.5),('pdbqtSha256','5'*64)]:
+                old=rows[0][name]
+                rows[0][name]=bad
+                with self.assertRaises(ValueError):
+                    lig._verify_fixed(result,out,s)
+                rows[0][name]=old
+            (out/'pause.request').touch()
+            self.assertIsNone(lig._fixed_rows(out,s))
+            self.assertTrue((out/'paused').exists())
 
     def test_receptor(self):
         self.assertNotIn('HETATM',lig._protein(MOCK,['A']))
@@ -122,7 +172,7 @@ class TestLigand(unittest.TestCase):
                     lig.link.before(q,retry['id'],params)
 
 
-def integration(source,pdb,env,flexible=False,scoring='vina'):
+def integration(source,pdb,env,flexible=False,scoring='vina',rescore=False):
     """Use an isolated Scheduler with copied source and a disposable venv, no live queue."""
     with tempfile.TemporaryDirectory() as td:
         root=Path(td)
@@ -136,7 +186,7 @@ def integration(source,pdb,env,flexible=False,scoring='vina'):
         packages=[env/'Lib/site-packages',source/'.venv/Lib/site-packages']
         (root/'.dockenv/Lib/site-packages/engine.pth').write_text(''.join(str(path)+'\n' for path in packages))
         shutil.copyfile(env/'Scripts/vina.exe',root/'.dockenv/Scripts/vina.exe')
-        subprocess.run([sys.executable,'-B','-X','utf8','-c','flexible='+str(flexible)+'\nscoring='+repr(scoring)+'\n'+PROOF],
+        subprocess.run([sys.executable,'-B','-X','utf8','-c','flexible='+str(flexible)+'\nscoring='+repr(scoring)+'\nrescore='+str(rescore)+'\n'+PROOF],
                        cwd=root,check=True,timeout=180)
 
 
@@ -146,6 +196,7 @@ import studio_dispatch as dispatch
 assert q.ROOT==Path.cwd() and q.HOME.is_relative_to(Path.cwd())
 data=control(Path('test.pdb').read_text().split('ENDMDL')[0]+'END\\n')
 if scoring!='vina':data['settings']['scoring']=scoring
+if rescore:data['settings']['rescore']=lig.RESCORE
 if flexible:data['settings']['flex']=['A:6','A:2']
 with patch.object(q,'wake') as wake:
     item=lig.request(q,data)
@@ -172,14 +223,23 @@ out=q.folder(row)
 assert row['state']=='Complete',(row['message'],(out/'task.log').read_text(encoding='utf8')[-1700:])
 result=lig.request(q,dict(data,action='result',job=key))
 item=dict(row,params=json.loads(row['params']))
-lig.standalone(q,item)
-assert item['params']['peptide']==lig.screen.FILE
-assert item['params']['ligand_file'].endswith('.pdbqt')
+if rescore:
+    assert result['engine']['rescore']==lig.RESCORE
+    for seed in data['settings']['seeds']:
+        poses=[p for p in result['poses'] if p['seed']==seed]
+        assert [p['vinardoRank'] for p in poses]==lig._ranks([p['vinardoScore'] for p in poses])
+    try:lig.standalone(q,item)
+    except ValueError:pass
+    else:raise AssertionError('Invalid duplicate lost its rescoring protocol.')
+else:
+    lig.standalone(q,item)
+    assert item['params']['peptide']==lig.screen.FILE
+    assert item['params']['ligand_file'].endswith('.pdbqt')
 q.validate(q.catalog()[item['kind']],item['params'])
 assert {p['seed'] for p in result['poses']}=={123,234}
 assert all(p['rmsd']>=0 and p['mol'].splitlines()[3][:6]=='  3  2' for p in result['poses'])
 assert all(p['symmetryRmsd']>=0 and abs(p['symmetryRmsd']-p['rmsd'])<.002 for p in result['poses'])
-assert item['params']['flexible']==flexible
+assert item['params'].get('flexible',False)==flexible
 assert result['engine']['score_method']==scoring
 assert item['params'].get('scoring','vina')==scoring
 assert scoring+'_score' in (out/'all_modes.csv').read_text().splitlines()[0]
@@ -212,7 +272,8 @@ else:raise AssertionError('Tampered poses accepted.')
 
 
 if __name__=='__main__':
-    if sys.argv[1:2] in (['--vina'],['--flex'],['--vinardo']):
+    if sys.argv[1:2] in (['--vina'],['--flex'],['--vinardo'],['--rescore']):
         integration(SOURCE,Path(sys.argv[2]),Path(sys.argv[3]) if len(sys.argv)>3 else SOURCE/'.dockenv',
-                    flexible=sys.argv[1]=='--flex',scoring='vinardo' if sys.argv[1]=='--vinardo' else 'vina')
+                    flexible=sys.argv[1]=='--flex',scoring='vinardo' if sys.argv[1]=='--vinardo' else 'vina',
+                    rescore=sys.argv[1]=='--rescore')
     else:unittest.main()

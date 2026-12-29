@@ -1,8 +1,12 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.31.0 and Investigator 0.18.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio includes Scheduler with Designer 0.32.0 and Investigator 0.19.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
+
+**Receptor ensembles and rescoring** runs a [paired study of five new proteins](context-study/README.md). It compares original and alternative receptor structures, with a matched chain removal control on a tetramer. It measures fixed-coordinate scoring, geometry flags and symmetry-aware errors. Run locally using the docking environment with Vina 1.2.7. The original coordinates and report are available offline.
+
+**Fixed pose review.** Designer can rescore ordinary rigid Vina poses with Vinardo on the coordinator. The original ranks are preserved. The optional scoring receipt is checked against the returned pose files. Use **Docking → Poses** in the combined suite to export a single result with an Investigator site.
 
 **Ligand geometry and ranking** runs the [five-complex benchmark](geometry-study/README.md) on local CPUs. The report compares rigid placement, a smooth optimizer, RDKit conformers, AutoDock Vina, Vinardo and consensus. Use the docking environment with Vina 1.2. The suite opens the recorded report offline without those dependencies.
 
