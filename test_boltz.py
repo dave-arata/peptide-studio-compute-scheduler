@@ -69,6 +69,9 @@ class BoltzTask(unittest.TestCase):
         p = self.options(job.CPU)
         self.assertEqual((p['seed'],p['samples'],p['physics']),(149,1,job.PAIR))
         self.assertEqual(self.spec['env'],'dock')
+        self.assertEqual(self.options(job.CPU,job.RANK)['physics'],job.OFF)
+        self.assertEqual(self.options(job.CPU,job.RANK,physics=job.PAIR)['physics'],job.PAIR)
+        self.assertEqual(self.options(job.COLAB,job.RANK)['physics'],job.PAIR)
         for variant in [dict(seed=150), dict(samples=2), dict(physics=job.ON), dict(platform='unknown'),
                         dict(seed=149.0), dict(samples=True), dict(samples=1.0), dict(seed='149')]:
             with self.assertRaises(ValueError):
@@ -170,39 +173,22 @@ class BoltzTask(unittest.TestCase):
                 job.ssh_predict(raw,'plain',p)
             self.assertEqual(call.call_count,1)
 
-    def test_live_progress_rejects_mismatched_panel_and_false_completion(self):
-        with patch.object(job.subprocess,'run',side_effect=AssertionError), self.assertRaises(ValueError):
-            job.reports(q,{'live':True})
-        started = dict(state='Running',total=10,finished=1,panel=job.panel.PANEL,
-                       records={job.panel.CASES[0]+'_plain':{'sha256':'d'*64}})
-        with patch.object(job,'study_enabled',return_value=True), \
-             patch.object(job,'ssh_args',return_value=['mock']), patch.object(job.subprocess,'run') as call:
-            call.return_value = subprocess.CompletedProcess([],0,job.encode(started),b'')
-            self.assertEqual(job.reports(q,{'live':True})['progress'],started)
-            for variant in [dict(panel='0'*64),dict(state='Complete'),dict(finished=5),
-                            dict(total=9),dict(records={'unknown':{}})]:
-                call.return_value = subprocess.CompletedProcess([],0,job.encode({**started,**variant}),b'')
-                with self.assertRaises(ValueError):
-                    job.reports(q,{'live':True})
-
-    def test_live_models_require_sealed_panel_and_intact_coordinates(self):
-        data=synthetic('9EHA')
-        records={case+'_'+arm:None for case in job.panel.CASES for arm in job.panel.ARMS}
-        records['9EHA_plain']=job.sha(data)
-        final=dict(state='Complete',total=10,finished=10,panel=job.panel.PANEL,
-                   validation=dict(panel=job.panel.PANEL),records=records)
-        response=lambda b:subprocess.CompletedProcess([],0,b,b'')
-        req=dict(live=True,model='9EHA_plain')
-        with patch.object(job,'study_enabled',return_value=True), patch.object(job,'ssh_args',return_value=['mock']), patch.object(job.subprocess,'run') as call:
-            call.side_effect=[response(job.encode(final)),response(data)]
-            self.assertEqual(job.reports(q,req)['model'],data.decode())
-            self.assertIn('9EHA_model_0.cif',call.call_args.args[0][-1])
-            for state,tag in [('Running','9EHA_plain'),('Complete','9EHA_potentials'),('Complete','../../invalid')]:
-                call.side_effect=[response(job.encode(dict(final,state=state)))]
-                with self.assertRaises(ValueError):
-                    job.reports(q,dict(req,model=tag))
-            call.side_effect=[response(job.encode(final)),response(data+b'changed')]
-            with self.assertRaises(ValueError): job.reports(q,req)
+    def test_scheduled_results_use_saved_searches_and_generic_menu(self):
+        import studio_protocols as protocols
+        form=protocols.menu(q.catalog())[job.KIND]
+        option=next(f for f in form['fields'] if f['key']=='study')
+        self.assertEqual(option['options'],[job.DIRECT,job.RANK])
+        self.assertEqual(option['default'],job.DIRECT)
+        self.assertEqual(next(f for f in form['fields'] if f['key']=='physics')['default'],job.ON)
+        self.assertFalse(protocols.saved_procedure(job.KIND,{'study':job.DIRECT}))
+        self.assertTrue(protocols.saved_procedure(job.KIND,{'study':job.PANEL}))
+        with q.db(True) as c:
+            c.execute("INSERT INTO jobs (id,kind,name,params,state,updated) VALUES(?,?,?,?,?,?)",
+                      (self.key,'dock_vina','My saved search','{}','Complete',1))
+            c.execute("INSERT INTO designer_links (id,tool,settings) VALUES(?,?,?)",
+                      (self.key,'docking',json.dumps(dict(chains=['A','B']))))
+        self.assertEqual(job.reports(q,{})['docking'],[dict(id=self.key,name='My saved search',chains=['A','B'])])
+        with self.assertRaises(ValueError):job.reports(q,{'live':True})
 
     def test_export_is_offline(self):
         p = self.options(job.COLAB)

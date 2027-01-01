@@ -1,10 +1,84 @@
 # Peptide Studio Compute Scheduler
 
-**Peptide Studio includes Scheduler with Designer 0.34.0 and Investigator 0.21.0.** Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Queue management, task history, device settings, backups and campaigns are available in one window. The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
+**Peptide Studio 1.0.0 release candidate** · [Windows wizard and quick setup](https://github.com/dave-arata/peptide-studio-designer/releases/tag/v1.0.0-rc.1) · [Queue checks](https://github.com/dave-arata/peptide-studio-designer/blob/main/SCHEDULER-ACCEPTANCE.md)
+
+The integrated app includes Designer, Investigator, Campaigns and Compute Scheduler. Use this repository for the compute engine, worker setup and development. Concurrent submissions now reuse identical coordinates and reject conflicting inputs. Install the [Peptide Studio suite](https://github.com/dave-arata/peptide-studio-designer) for the current desktop interface. Design and review pipelines under **Investigator → Campaigns**. Compute Scheduler owns the queue, progress, task history, device settings and backups. Molecular library has eight optional identity policies. Choose **Group by molecular identity** to generate registration.csv with original row numbers, identifiers, group sizes, match reasons and available InChIKeys. The default is Off. Registration does not combine measurement rows. Extra CSV columns are opt-in. Review retained SDF properties before sharing. The optional local RDKit runtime also powers single-molecule previews in Designer. Large imports and registration run as checkpointed Scheduler tasks.
+
+Campaigns can branch a plan, reuse verified outputs and monitor saved coordinator snapshots. Molecular library accepts CSV or SDF with optional gzip compression. Preview local rows, choose how to handle invalid records and resume verified batches. Use records.csv to reconcile the input, issues.csv to review omissions and summary.json to check hashes and units. Live remote reconnection and chemistry acceptance remain pending.
+
+### Paired evaluation
+
+A frozen Boltz-2 evaluation reserves one local held task per registered row. The queue returns the original ID on an identical duplicate and rejects conflicting settings. An ordinary copy starts outside the register. Review through the Scheduler evaluation endpoint to verify both the sealed report and the bytes of recorded prediction files. Keep the original queue, reference files and results together. The portable recount alone cannot remeasure a pose.
+
+### Trajectory feature tracks
+
+Choose **Add task → Trajectory feature tracks → Choose trajectory and atoms** in Peptide Studio. The form uses a completed Designer dynamics task on this computer. It stores the task identity, verified atom numbers, replicas, production window, stride and measurements. The local CPU uses the RDKit environment and reads the selected source blocks in place. No frame files are copied.
+
+Each task supports up to 10,000 samples across replicas, or 2,000 when measuring shape or pocket volume, and at most 150,000 individual feature measurements. Reduce the window or increase the stride to fit these limits. The JSON report is limited to 16 MiB. The worker writes track.csv and track.json. **Open feature chart** checks the saved report and lets you export a CSV with additional mapping and provenance rows. Playback checks the exact source block before showing a linked frame.
+
+**Pocket volume.** Supply 3–4,096 noncollinear fit atoms and either 1–32 center atoms or an XYZ position in the input frame. Each aligned frame uses a fixed spherical grid of radius 0.5–12 Å with spacing 0.25–2 Å. The probe adds 0–5 Å to the elemental radii. Only mapped protein heavy atoms count. Optionally omit up to 256 atoms from a second count on the same grid. The difference counts newly unblocked points, including no contribution where another atom still blocks the point. Missing observations remain empty. The JSON and Designer CSV preserve grid geometry, atom numbers, radii, preparation and trajectory IDs. The result measures local space and does not establish connectivity or ligand binding.
+
+### Local peptide and chemical checks
+
+The optional RDKit runtime checks small peptide conversions and reports chemical alerts from named filters or custom SMARTS patterns. The peptide preview accepts up to 64 residues and 512 atoms. These checks run locally without submitting a compute job or changing a campaign. Review any conversion warnings before exporting a sequence.
+
+### Fragment and reaction tools
+
+Designer passes small graph inspections, R-group comparisons, reaction reviews and combination previews to the local RDKit runtime. Use **Molecular library → Multi-site combinations** for larger work. Supply a mapped core with two to four sites and a local UTF-8 CSV with site, id and smiles columns. The preview shows up to six attempts. The cap counts attempted combinations, including rejected and repeated rows, before deduplication. The last site changes fastest.
+
+The Designer handoff pins the source checksum and opens the task for review. Keep the file unchanged or review the new version. The task uses CPU checkpoints and retains its input rows in records.csv. The summary records the number beyond the cap. Cancellation stops output publication. A worker resuming a verified checkpoint checks the file, settings, chemistry code and RDKit version.
+
+### Reviewed variations and peptide motion
+
+Open **Structure variations** in Designer to stage a local .psvariation file. Molecular library checks its digest, helper versions, RDKit version and sample before processing up to 1,000 attempts. Repeated and rejected rows count. For some rules the count past the cap is unknown. Resuming regenerates the bounded list and skips committed rows. The staged file contains the source structure. Keep it local unless sharing is intended. These operations test graph transformations only.
+
+**Peptide chemistry → Simulated motion** reads results from Replica comparison. New analyses start held. A comparison needs compatible simulation settings, production clocks and residue addresses. Keep both parent jobs and their analysis files available.
+
+### Local pharmacophore and 3D measurements
+
+Pharmacophore builder inspects a full-ligand Gobbi Pharm2D fingerprint or tests one supplied 3D pose against an editable spatial pattern. A bounded one-to-one assignment reports missing sites, failed constraints, exclusion contacts and inconclusive searches separately. New embeddings use the existing conformer queue.
+
+The 3D properties inspector runs one local molecule at a time. The geometry engine isolates native surface and descriptor calculations in a bounded subprocess. A failed family is marked unavailable. The inspector checks the input hash, radius, atom order and charge sums before displaying results. Neither local preview requires a remote worker.
+
+### Local pose and shape comparisons
+
+Designer sends two 3D MOL records to the local chemistry runtime through Scheduler. The bounded previews use RDKit, NumPy and SciPy from the docking environment. They never start a queue worker or dispatch a calculation remotely. Source records stay unchanged. The optional heavy-atom preparation retains a map to the original input. Pose review keeps fixed-frame distances separate from fitted values. Shape review reports the supplied pair and two independently aligned copies. Each failed fit keeps its own error in the report.
+
+### Conformer ensemble and minimization
+
+Choose **Conformer ensemble and minimization → Choose molecules and settings** in Add task, or open **Conformer lab** in Designer. Review source states before scheduling a local CPU job. The .psconformers input contains the selected molecules, state choices and settings. Keep it with its checksum. Multiple source structures can be used together. Atom-specific constraints use one source at a time. No external service is involved.
+
+The worker rechecks the engine and input, then writes shapes.sdf, shapes.csv and conformers.json. An empty or partially failed ensemble is possible. Review the report before using the structures. **Inspect conformers** reopens a completed task with the saved geometry, optimizer outcomes and state mapping. Candidate structures and energies are model outputs.
+
+### Paired evaluation preview
+
+A frozen plan in Designer creates a held local direct Boltz-2 task for each selected held-out case. Keep the evaluation receipt with the original case. The worker checks the exact inputs and references before execution and requires a staged model cache. Each setting uses one prediction with the same seed. Opening or reviewing the plan cannot start inference. The normal unplanned direct workflow still defaults to physics on.
+
+The task report records the input checksums and both prediction settings. Resource observations cover the inference process peak resident memory and PyTorch peak CUDA allocations when available. Missing counters stay blank. The desktop audit reads the earliest matching submission and verifies the stored report checksum. Retain failed attempts and the original queue with the exported plan.
+
+### Local compound search and comparison
+
+Choose **Scheduler → Add task → Compound search and comparison** (`library_search`) or **Queue search** in Designer’s **Compound series** window. This local CPU task uses the docking environment’s RDKit installation. Choose an SDF or a CSV with a SMILES column and optional ID column. Both formats support gzip. A campaign can also use compatible output from a preceding stage.
+
+1. Compare the collection, match an exact molecule, find structures containing a fragment, find smaller structures within a query or rank by fingerprint similarity. For a first test, choose **substructure** and enter `c1ccccc1` to find a benzene ring. Additional SMARTS constraints can require a core or exclude a pattern. Tautomer-aware matching requires a molecular query.
+2. Choose the fingerprint, similarity metric, properties and optional representative selection. MaxMin, Leader, Butina and hierarchical clustering operate on the retained hits. Hierarchical clustering needs SciPy. Similarity measures the chosen molecular representation and cannot establish binding affinity.
+3. Review the limits. The default scan budget is 120 seconds, checked between records. The default result limit is 500, adjustable from 1 to 512. Similarity searches retain the highest scores, breaking ties in source order. Other modes retain the earliest matching rows. The matrix and representative selection cover only those retained rows.
+
+Open **Output** and check `summary.json` for settings, counts, warnings, hashes and the `limited` and `timedOut` flags. A timeout can leave matches undiscovered. Review `issues.csv` for unreadable records. The worker writes `results.csv` and `results.sdf` for retained hits, `matrix.csv` for pairwise similarities and `selected.csv` and `selected.sdf` for representatives. With selection set to None, all retained hits are selected. Use `selected.sdf` to pass the subset to a compatible downstream task.
+
+Eligible substructure searches use an RDKit index in batches. Generic-group and tautomer-aware searches use exhaustive matching. **Keep local index for reuse** is off by default. Enabling it retains derived fingerprints and screening data under `runs/studio-queue/series-index`. Reuse depends on the input hash, RDKit and worker versions, column mapping and fingerprint settings.
+
+**From a preview to Campaigns.** Designer can preview up to 64 records, 2 MiB of molecule text and 4,096 atoms in total. Check the desired hits and choose **Send to Campaigns**. Only complete molecules can transfer. The suite writes a verified `selection.sdf` and a `selection.json` manifest containing source IDs, hashes, settings and the RDKit version under `runs/studio-queue/inputs/series`. This adds a local **Molecular library** stage to the draft with canonical registration enabled and duplicate removal disabled. Review the stage before starting the plan. The handoff itself submits no job.
+
+### Existing installations
+
+The installation steps below are for the legacy WPF client and existing compute workspaces. The suite can continue using these workspaces.
 
 Use the single **Peptide Studio** shortcut, then **Tools → Compute Scheduler** or **File → Research Campaigns**. The standalone WPF interface is retained for older workspaces.
 
-**Boltz-2 prediction and pose ranking** supports CPU, CUDA, Linux over SSH and manual notebook exchange with Colab. See [setup and verification status](BOLTZ.md). The [paired validation protocol](boltz-study/README.md) compares five additional complexes with and without physics potentials. For existing Vina searches, predicted ligand agreement is reported separately from docking scores. The [development controls](site-sensitivity/report.md) cover ring conformers, water, metal and state weights. The [cofold pilot](state-study/COFOLD-PILOT.md) separates missing poses from ranking errors.
+**Boltz-2 prediction and pose ranking → Predict complex** starts with a protein sequence and ligand. Physics potentials are enabled by default for new direct predictions. Choose a local CPU or CUDA environment, a configured Linux host or manual Colab notebook exchange. Standard inference, matched on/off comparisons, model imports and optional reranking of saved Vina poses remain available. See [setup, reference checks and verification status](BOLTZ.md). The [paired validation protocol](boltz-study/README.md) compares five complexes under both settings. The [development controls](site-sensitivity/report.md) cover ring conformers, water, metal and state weights. The [cofold pilot](state-study/COFOLD-PILOT.md) separates missing poses from ranking errors.
+
+Independent workers can publish [progress and results](TRACKED-TASKS.md) to the same Tasks, Queue and History views.
 
 **Ligand states and site preparation** adds two local CPU workflows. Prepare conformers and alternative protonation and tautomer states for a selected compound, then review explicit coordinates and charge before docking. The separate [four-protein validation study](state-study/README.md) replays equal-budget searches and records 264 poses. The baseline recovered 2/12 at rank one and both alternatives recovered 1/12. The new strategies remain optional.
 

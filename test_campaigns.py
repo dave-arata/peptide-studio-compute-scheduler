@@ -66,6 +66,29 @@ class CampaignTests(unittest.TestCase):
         self.state(key,'Complete')
         return path
 
+    def test_concurrent_save_retains_latest_draft(self):
+        initial=call('save',plan=self.plan)
+        other=dict(self.plan,name='Saved in other window')
+        current=call('save',plan=other,id=initial['id'],expected=initial['updated'])
+        self.assertGreater(current['updated'],initial['updated'])
+        with self.assertRaisesRegex(ValueError,'Draft changed'):
+            call('save',plan=self.plan,id=initial['id'],expected=initial['updated'])
+        self.assertEqual(call('list')['drafts'][0]['plan'],other)
+
+    def test_inspection_comparison_only_reads_verified_summaries(self):
+        import studio_structure
+        self.plan=plan(self.a)
+        task=self.launch()
+        out=q.folder(dict(id=task))
+        out.mkdir(parents=True,exist_ok=True)
+        studio_structure.run(task,dict(peptide=str(self.pdb),chain='',positions='',radius=4),out)
+        self.state(task,'Complete')
+        self.tick()
+        self.assertGreater(self.stages['a']['inspection']['residues'],0)
+        self.assertIsNone(self.stages['a']['inspection']['contacts'])
+        (out/'inspection.json').write_text('{"chains":2,"residues":7,"atoms":44,"contacts":1}')
+        self.assertIsNone(call('list')['runs'][0]['stages'][0]['inspection'])
+
     def test_draft_preview_and_stale_inputs(self):
         uid=call('save',plan=self.plan)['id']
         self.plan['name']='Another structure'
